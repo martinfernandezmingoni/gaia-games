@@ -1,0 +1,21 @@
+*{box-sizing:border-box;margin:0}
+body{background:#1b1714 radial-gradient(circle at 50% 0,#5a3216,#1b1714 55%) no-repeat;color:#eadcc0;font:17px Alegreya,Georgia,serif;min-height:100vh;padding:16px}
+header,main{max-width:560px;margin:auto}
+header{text-align:center;padding:16px 0 24px}
+h1{font:400 3.2rem 'Pirata One',Georgia,serif;color:#f0a53a;text-shadow:0 0 24px #d96a1a}
+input,button{font:inherit;border-radius:4px;border:2px solid #6b5a48;padding:10px}
+input{width:100%;background:#2a231e;color:inherit}
+button{background:#2a231e;color:#eadcc0;cursor:pointer}
+button.activo{background:#f0a53a;border-color:#f0a53a;color:#1b1714;font-weight:700}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+nav{display:flex;gap:8px;margin:12px 0}
+nav button{flex:1}
+ul{list-style:none;padding:0}
+li{background:#e6d3a8;color:#2b1d10;border:3px double #7a5a2e;border-radius:6px;padding:12px;margin-bottom:10px}
+li h2{font:400 1.6rem 'Pirata One',Georgia,serif}
+li div{display:flex;gap:8px;margin-top:8px}
+li button{flex:1;background:transparent;color:#2b1d10;border-color:#7a5a2e}
+li button.tengo{background:#3f5a2a;color:#fff}
+li button.quiero{background:#8c2318;color:#fff}
+li.vacio{text-align:center}
+form{display:flex;gap:8px;margin-top:20px}

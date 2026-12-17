@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gaia Games</title>
+<meta name="theme-color" content="#1b1714">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Alegreya:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header><h1>Gaia Games</h1><p>La ludoteca de tu gremio</p></header>
+<main>
+  <input id="buscar" type="search" placeholder="Buscar un juego" aria-label="Buscar un juego">
+  <nav>
+    <button data-filtro="todos" class="activo">Todos</button>
+    <button data-filtro="tengo">Mi botín</button>
+    <button data-filtro="quiero">Los deseo</button>
+  </nav>
+  <ul id="lista"></ul>
+  <form id="nuevo">
+    <input id="nombre" placeholder="¿Falta un juego? Escribí su nombre" aria-label="Nombre del juego nuevo" required>
+    <button>Agregar</button>
+  </form>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
