@@ -140,7 +140,7 @@ function dibujar() {
       b.setAttribute('aria-pressed', activo);
       botones.append(b);
     }
-    li.append(crear('h2', juego), ficha(juego), botones);
+    li.append(crear('h2', juego), ficha(juego), crear('button', 'Reglas y ayuda memoria', 'chico', () => abrirReglas(juego)), botones);
     return li;
   });
   $('#lista').replaceChildren(...tarjetas);
