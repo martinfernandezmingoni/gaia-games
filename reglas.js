@@ -89,6 +89,9 @@ function abrirReglas(juego) {
   const guardarNota = () => { notas[juego] = n; guardar('gaia-notas', notas); };
 
   zona.replaceChildren(crear('button', 'Volver a la ludoteca', 'activo ancho', cerrarReglas), crear('h2', juego));
+  if (typeof AYUDAS !== 'undefined' && AYUDAS[juego]) {
+    zona.append(crear('button', 'Ayuda memoria', 'ancho activo', () => abrirAyuda(juego)));
+  }
 
   if (r) {
     zona.append(crear('h3', 'Resumen'), ...r.resumen.map(p => crear('p', p)));

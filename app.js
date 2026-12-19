@@ -140,8 +140,7 @@ function dibujar() {
       b.setAttribute('aria-pressed', activo);
       botones.append(b);
     }
-    const hayAyuda = typeof AYUDAS !== 'undefined' && AYUDAS[juego];
-    li.append(crear('h2', juego), ficha(juego), hayAyuda ? crear('button', 'Ayuda memoria', 'chico', () => abrirAyuda(juego)) : '', crear('button', 'Reglas y ayuda memoria', 'chico', () => abrirReglas(juego)), botones);
+    li.append(crear('h2', juego), ficha(juego), crear('button', 'Reglas y ayuda memoria', 'chico', () => abrirReglas(juego)), botones);
     return li;
   });
   $('#lista').replaceChildren(...tarjetas);
