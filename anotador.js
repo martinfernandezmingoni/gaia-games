@@ -32,10 +32,13 @@ function inicio(zona) {
   const form = el('form', '', 'columna');
   form.innerHTML = `<h2>Nueva partida</h2>
     <label>Juego <select name="juego"></select></label>
-    <label>Jugadores, separados por coma <input name="nombres" placeholder="Martín, Ana, Leo" required></label>
+    <div id="elegir"></div>
+    <label>Invitados (nombres separados por coma) <input name="invitados" placeholder="Opcional"></label>
+    <p class="aviso" id="falta"></p>
     <label>Gana <select name="gana"><option value="mas">quien más puntos hace</option><option value="menos">quien menos puntos hace</option></select></label>
     <label>Puntos para terminar (opcional) <input name="limite" type="number" min="1"></label>
     <button class="activo">Empezar partida</button>`;
+  form.querySelector('#elegir').replaceWith(plegableAmigos());
   const f = form.elements;
   [...BASE, ...propios].sort((a, b) => a.localeCompare(b)).forEach(j => f.juego.add(new Option(j)));
   // Límites según las reglas de cada juego
@@ -43,8 +46,10 @@ function inicio(zona) {
   f.juego.onchange();
   form.onsubmit = e => {
     e.preventDefault();
-    const jugadores = f.nombres.value.split(',').map(n => n.trim()).filter(Boolean);
-    if (!jugadores.length) return;
+    const elegidos = [...form.querySelectorAll('input[name=amigo]:checked')].map(c => c.value);
+    const invitados = f.invitados.value.split(',').map(n => n.trim()).filter(Boolean);
+    const jugadores = [...new Set([...elegidos, ...invitados])];
+    if (!jugadores.length) { form.querySelector('#falta').textContent = 'Elegí al menos un jugador.'; return; }
     partida = { juego: f.juego.value, jugadores, gana: f.gana.value, limite: Number(f.limite.value), ronda: 1, puntos: [] };
     jugador = 0;
     cambiar();
@@ -117,11 +122,3 @@ function terminar() {
   partida = null;
   cambiar();
 }
-
-$('#cambiar-vista').onclick = e => {
-  const abrir = $('#anotador').hidden;
-  $('#anotador').hidden = !abrir;
-  $('main').hidden = abrir;
-  e.target.textContent = abrir ? 'Volver a la ludoteca' : 'Anotar partida';
-  if (abrir) anotador();
-};
