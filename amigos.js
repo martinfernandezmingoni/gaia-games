@@ -17,7 +17,7 @@ document.querySelectorAll('.barra button').forEach(b => b.onclick = () => irA(b.
 // ---- Pantalla de amigos ----
 function dibujarAmigos() {
   const zona = $('#amigos');
-  zona.replaceChildren(crear('h2', 'Mi nombre'));
+  zona.replaceChildren(seccionCuenta(), crear('h2', 'Mi nombre'));
 
   const mio = crear('input');
   mio.placeholder = 'Tu nombre en las partidas';
