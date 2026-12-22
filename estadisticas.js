@@ -1,10 +1,22 @@
 let filtroHist = 'todos';
+let filtroJug = 'todos';
+const POR_PAGINA = 10;
 
 // Posiciones (índices) de quienes ganaron la partida, contando empates
 function ganadores(p) {
   const t = p.jugadores.map((_, i) => total(p, i));
   const mejor = Math[p.gana === 'mas' ? 'max' : 'min'](...t);
   return t.map((x, i) => x === mejor ? i : -1).filter(i => i >= 0);
+}
+
+function selector(etiqueta, todos, opciones, valor, alCambiar) {
+  const s = crear('select');
+  s.setAttribute('aria-label', etiqueta);
+  s.add(new Option(todos, 'todos'));
+  opciones.forEach(o => s.add(new Option(o, o)));
+  s.value = valor;
+  s.onchange = () => alCambiar(s.value);
+  return s;
 }
 
 function dibujarHistorial() {
@@ -16,15 +28,25 @@ function dibujarHistorial() {
   }
 
   const juegos = [...new Set(historial.map(p => p.juego))].sort((a, b) => a.localeCompare(b));
+  const nombres = [...new Set(historial.flatMap(p => p.jugadores))].sort((a, b) => a.localeCompare(b));
   if (!juegos.includes(filtroHist)) filtroHist = 'todos';
-  const selector = crear('select');
-  selector.setAttribute('aria-label', 'Filtrar por juego');
-  selector.add(new Option('Todos los juegos', 'todos'));
-  juegos.forEach(j => selector.add(new Option(j, j)));
-  selector.value = filtroHist;
-  selector.onchange = () => { filtroHist = selector.value; dibujarHistorial(); };
+  if (!nombres.includes(filtroJug)) filtroJug = 'todos';
 
-  const lista = historial.filter(p => filtroHist === 'todos' || p.juego === filtroHist);
+  const filtros = crear('div', '', 'filtros');
+  filtros.append(
+    selector('Filtrar por juego', 'Todos los juegos', juegos, filtroHist, v => { filtroHist = v; dibujarHistorial(); }),
+    selector('Filtrar por jugador', 'Todos los jugadores', nombres, filtroJug, v => { filtroJug = v; dibujarHistorial(); }),
+  );
+
+  const lista = historial.filter(p =>
+    (filtroHist === 'todos' || p.juego === filtroHist) &&
+    (filtroJug === 'todos' || p.jugadores.includes(filtroJug)));
+
+  zona.append(filtros);
+  if (!lista.length) {
+    zona.append(crear('p', 'No hay partidas con ese filtro.'));
+    return;
+  }
 
   // ---- Cifras ----
   const veces = {};
@@ -71,23 +93,35 @@ function dibujarHistorial() {
     victorias.append(fila);
   });
 
-  zona.append(selector, crear('h2', 'Resumen'), caja, crear('h2', 'Victorias'), victorias, crear('h2', 'Partidas'));
-  lista.forEach(p => zona.append(tarjetaPartida(p)));
+  // ---- Partidas, de a 10 ----
+  const contenedor = crear('div');
+  const pie = crear('div', '', 'pie-lista');
+  let mostradas = 0;
+  const cargar = () => {
+    lista.slice(mostradas, mostradas + POR_PAGINA).forEach(p => contenedor.append(filaPartida(p)));
+    mostradas = Math.min(lista.length, mostradas + POR_PAGINA);
+    pie.replaceChildren(crear('p', `Mostrando ${mostradas} de ${lista.length}`));
+    if (mostradas < lista.length) pie.append(crear('button', 'Ver más', 'ancho activo', cargar));
+  };
+  cargar();
+
+  zona.append(crear('h2', 'Resumen'), caja, crear('h2', 'Victorias'), victorias, crear('h2', 'Partidas'), contenedor, pie);
 }
 
-function tarjetaPartida(p) {
+// Una partida en una sola línea; al tocarla se despliega el detalle
+function filaPartida(p) {
   const gan = ganadores(p);
   const t = p.jugadores.map((_, i) => total(p, i));
+  const nombresGan = gan.map(i => p.jugadores[i]).join(' y ');
   const orden = p.jugadores.map((_, i) => i).sort((a, b) => p.gana === 'mas' ? t[b] - t[a] : t[a] - t[b]);
 
-  const art = crear('article', '', 'tarjeta-partida');
-  const cab = crear('h3', p.juego);
-  cab.append(crear('span', p.fecha));
-  art.append(cab);
+  const fila = crear('details', '', 'tarjeta-partida');
+  fila.append(crear('summary', `${p.juego} · ${p.fecha} · 🏆 ${nombresGan} (${t[gan[0]]})`));
+
   orden.forEach(i => {
-    const fila = crear('p', '', 'jug' + (gan.includes(i) ? ' gana' : ''));
-    fila.append(crear('span', (gan.includes(i) ? '🏆 ' : '') + p.jugadores[i]), crear('strong', String(t[i])));
-    art.append(fila);
+    const linea = crear('p', '', 'jug' + (gan.includes(i) ? ' gana' : ''));
+    linea.append(crear('span', (gan.includes(i) ? '🏆 ' : '') + p.jugadores[i]), crear('strong', String(t[i])));
+    fila.append(linea);
   });
 
   // Detalle por ronda
@@ -96,25 +130,25 @@ function tarjetaPartida(p) {
   const cabecera = tabla.insertRow();
   cabecera.append(crear('th', 'Ronda'), ...p.jugadores.map(n => crear('th', n)));
   for (let r = 1; r <= rondas; r++) {
-    const fila = tabla.insertRow();
-    fila.append(crear('td', String(r)));
+    const f = tabla.insertRow();
+    f.append(crear('td', String(r)));
     p.jugadores.forEach((_, i) => {
       const e = p.puntos.filter(x => x.j === i && x.r === r);
-      fila.append(crear('td', e.length ? String(e.reduce((s, x) => s + x.n, 0)) : '–'));
+      f.append(crear('td', e.length ? String(e.reduce((s, x) => s + x.n, 0)) : '–'));
     });
   }
-  const pie = tabla.insertRow();
-  pie.append(crear('th', 'Total'), ...t.map(x => crear('th', String(x))));
+  const total_ = tabla.insertRow();
+  total_.append(crear('th', 'Total'), ...t.map(x => crear('th', String(x))));
   const envoltorio = crear('div', '', 'tabla');
   envoltorio.append(tabla);
   const detalle = crear('details');
   detalle.append(crear('summary', 'Ver por ronda'), envoltorio);
 
-  art.append(detalle, crear('button', 'Borrar partida', 'chico', () => {
+  fila.append(detalle, crear('button', 'Borrar partida', 'chico', () => {
     if (!confirm('¿Borrar esta partida del historial?')) return;
     historial.splice(historial.indexOf(p), 1);
     guardar('gaia-historial', historial);
     dibujarHistorial();
   }));
-  return art;
+  return fila;
 }

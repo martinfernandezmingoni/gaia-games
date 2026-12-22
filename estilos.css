@@ -78,3 +78,8 @@ textarea{font:inherit;width:100%;background:#2a231e;color:inherit;border:2px sol
 .tabla{overflow-x:auto}
 .tabla table{border-collapse:collapse;width:100%;margin-top:6px;text-align:center}
 .tabla th,.tabla td{border:1px solid #7a5a2e;padding:4px 6px}
+.filtros{display:flex;gap:8px}
+.filtros select{flex:1;min-width:0}
+.tarjeta-partida{padding:8px 12px;margin-bottom:8px}
+.tarjeta-partida>summary{margin-top:0;color:inherit;font-weight:700}
+.pie-lista{text-align:center;margin:8px 0 16px}
