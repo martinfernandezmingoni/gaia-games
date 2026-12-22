@@ -33,11 +33,11 @@ function seccionCuenta() {
 
 async function vistaConectado(cuerpo, usuario) {
   cuerpo.replaceChildren(crear('p', `Conectado como ${usuario.email}`));
-  const { data: perfil } = await nube.from('profiles').select('nombre, codigo').maybeSingle();
+  const { data: perfil, error } = await nube.from('profiles').select('nombre, codigo').maybeSingle();
   if (perfil) {
     cuerpo.append(crear('p', `Nombre: ${perfil.nombre}`), crear('p', `Tu código de amigo: ${perfil.codigo}`, 'ficha'));
   } else {
-    cuerpo.append(crear('p', 'Tu perfil todavía no está disponible (o no hay conexión).', 'aviso'));
+    cuerpo.append(crear('p', error ? 'No se pudo leer tu perfil: ' + error.message : 'Tu cuenta existe, pero todavía no tiene perfil creado en la nube.', 'aviso'));
   }
   cuerpo.append(crear('button', 'Cerrar sesión', 'ancho', async () => {
     await nube.auth.signOut();
@@ -52,6 +52,7 @@ function vistaEntrar(cuerpo) {
     const i = crear('input');
     i.type = tipo; i.placeholder = texto; i.autocomplete = auto; i.required = true;
     i.setAttribute('aria-label', texto);
+    if (tipo !== 'text') { i.autocapitalize = 'none'; i.spellcheck = false; }
     return i;
   };
   const nombre = campo('text', 'Tu nombre', 'nickname');
@@ -62,7 +63,14 @@ function vistaEntrar(cuerpo) {
   const enviar = crear('button', crearCuenta ? 'Crear cuenta' : 'Iniciar sesión', 'activo');
 
   if (crearCuenta) form.append(nombre);
-  form.append(correo, clave, enviar, aviso);
+  const ver = crear('label');
+  ver.style.cssText = 'display:flex;gap:10px;align-items:center';
+  const chk = crear('input');
+  chk.type = 'checkbox';
+  chk.style.cssText = 'width:22px;height:22px';
+  chk.onchange = () => { clave.type = chk.checked ? 'text' : 'password'; };
+  ver.append(chk, crear('span', 'Mostrar contraseña'));
+  form.append(correo, clave, ver, enviar, aviso);
 
   form.onsubmit = async e => {
     e.preventDefault();
