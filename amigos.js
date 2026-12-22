@@ -54,6 +54,7 @@ function dibujarAmigos() {
     }));
     zona.append(fila);
   });
+  zona.append(seccionRespaldo());
 }
 
 // ---- Plegable que se usa al empezar una partida ----
