@@ -6,9 +6,11 @@ function irA(pantalla) {
   $('main').hidden = pantalla !== 'ludoteca';
   $('#anotador').hidden = pantalla !== 'partida';
   $('#amigos').hidden = pantalla !== 'amigos';
+  $('#historial').hidden = pantalla !== 'historial';
   document.querySelectorAll('.barra button').forEach(b => b.classList.toggle('activo', b.dataset.pantalla === pantalla));
   if (pantalla === 'partida') anotador();
   if (pantalla === 'amigos') dibujarAmigos();
+  if (pantalla === 'historial') dibujarHistorial();
 }
 document.querySelectorAll('.barra button').forEach(b => b.onclick = () => irA(b.dataset.pantalla));
 

@@ -54,10 +54,7 @@ function inicio(zona) {
     jugador = 0;
     cambiar();
   };
-  zona.append(form, el('h2', 'Historial'));
-  if (!historial.length) zona.append(el('p', 'Tus partidas terminadas van a aparecer acá.'));
-  historial.forEach(p => zona.append(el('p',
-    `${p.fecha}, ${p.juego}. Ganó ${p.ganador}. ` + p.jugadores.map((n, i) => `${n}: ${total(p, i)}`).join(', '), 'ficha')));
+  zona.append(form);
 }
 
 function enJuego(zona) {
@@ -120,5 +117,6 @@ function terminar() {
   historial.unshift({ ...partida, ganador, fecha: new Date().toLocaleDateString('es-AR') });
   guardar('gaia-historial', historial);
   partida = null;
-  cambiar();
+  guardar('gaia-partida', null);
+  irA('historial');
 }
