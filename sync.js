@@ -1,6 +1,6 @@
 // Sincronización con la nube. Primero se guarda todo en el celu; esto lo copia a tu cuenta.
 const CLAVES_AJUSTES = ['gaia-marcas', 'gaia-propios', 'gaia-amigos', 'gaia-notas', 'gaia-yo'];
-const CLAVES_LOCALES = [...CLAVES_AJUSTES, 'gaia-historial', 'gaia-partida', 'gaia-borradas', 'gaia-base', 'gaia-sucio', 'gaia-dueno', 'gaia-ultima-sync', 'gaia-subidas'];
+const CLAVES_LOCALES = [...CLAVES_AJUSTES, 'gaia-historial', 'gaia-partida', 'gaia-borradas', 'gaia-base', 'gaia-sucio', 'gaia-dueno', 'gaia-ultima-sync', 'gaia-subidas', 'gaia-amigos-cuenta'];
 
 let estadoSync = localStorage.getItem('gaia-ultima-sync') ? 'Sincronizado' : 'Sin sincronizar todavía';
 let sincronizando = false;

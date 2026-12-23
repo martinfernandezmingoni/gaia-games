@@ -17,7 +17,7 @@ document.querySelectorAll('.barra button').forEach(b => b.onclick = () => irA(b.
 // ---- Pantalla de amigos ----
 function dibujarAmigos() {
   const zona = $('#amigos');
-  zona.replaceChildren(seccionCuenta(), crear('h2', 'Mi nombre'));
+  zona.replaceChildren(seccionCuenta(), seccionAmistades(), crear('h2', 'Mi nombre'));
 
   const mio = crear('input');
   mio.placeholder = 'Tu nombre en las partidas';
@@ -42,7 +42,7 @@ function dibujarAmigos() {
     $('#amigos form input').focus();
   };
 
-  zona.append(mio, crear('h2', 'Mis amigos'), form, aviso);
+  zona.append(mio, crear('h2', 'Amigos sin cuenta'), form, aviso);
   if (!amigos.length) zona.append(crear('p', 'Todavía no cargaste amigos. Agregalos acá y después los elegís con un toque al empezar cada partida.'));
   amigos.forEach((nombre, i) => {
     const fila = crear('p', '', 'ficha resultado');
@@ -59,7 +59,7 @@ function dibujarAmigos() {
 
 // ---- Plegable que se usa al empezar una partida ----
 function plegableAmigos() {
-  const opciones = [yo, ...amigos].filter(Boolean);
+  const opciones = [...new Set([yo, ...amigos, ...leer('gaia-amigos-cuenta', [])].filter(Boolean))];
   const d = crear('details', '', 'elegir');
   const resumen = crear('summary');
   const contar = () => {
