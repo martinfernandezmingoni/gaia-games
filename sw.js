@@ -1,5 +1,5 @@
 // Permite usar la app sin internet. Primero busca en la red y, si no hay, usa la copia guardada.
-const CACHE = 'gaia-v13';
+const CACHE = 'gaia-v14';
 const ARCHIVOS = ['./','index.html','estilos.css','app.js','anotador.js','reglas.js','ayuda.js','amigos.js','respaldo.js','vendor/supabase.js','cuenta.js','sync.js','amistades.js','estadisticas.js','ayudas/flip-7.jpg','manifest.json','icon-192.png','icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS))));
 self.addEventListener('fetch', e => {

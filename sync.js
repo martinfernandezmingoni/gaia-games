@@ -123,6 +123,7 @@ async function sincPartidas(uid) {
 
 function refrescarPantalla() {
   dibujar();
+  traerPendientes();
   if (!$('#amigos').hidden) dibujarAmigos();
   if (!$('#historial').hidden) dibujarHistorial();
 }

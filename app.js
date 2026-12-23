@@ -28,19 +28,25 @@ function crear(tag, texto = '', clase = '', accion) {
 
 // ---- BoardGameGeek, a través de nuestro servidor intermedio ----
 async function pedir(ruta) {
-  const r = await fetch(API + ruta);
-  if (!r.ok) throw new Error('BGG respondió ' + r.status);
-  return new DOMParser().parseFromString(await r.text(), 'text/xml');
+  for (let intento = 0; intento < 4; intento++) {
+    const r = await fetch(API + ruta);
+    if (r.status === 202) { await new Promise(ok => setTimeout(ok, 2000)); continue; }   // BGG pide esperar
+    if (!r.ok) throw new Error('el servidor respondió ' + r.status);
+    const xml = new DOMParser().parseFromString(await r.text(), 'text/xml');
+    if (xml.querySelector('parsererror')) throw new Error('respuesta ilegible');
+    return xml;
+  }
+  throw new Error('BGG está ocupado, probá en un rato');
 }
 
-async function buscarBGG(texto) {
+async function buscarBGG(texto, alternos = false) {
   const xml = await pedir('/buscar?q=' + encodeURIComponent(texto));
   const t = texto.toLowerCase();
   const puntaje = n => n.toLowerCase() === t ? 0 : n.toLowerCase().startsWith(t) ? 1 : 2;
   return [...xml.querySelectorAll('item')]
     .map(i => ({
       id: i.getAttribute('id'),
-      nombre: i.querySelector('name[type=primary]')?.getAttribute('value'),
+      nombre: i.querySelector(alternos ? 'name' : 'name[type=primary]')?.getAttribute('value'),
       anio: i.querySelector('yearpublished')?.getAttribute('value'),
     }))
     .filter(x => x.nombre)
@@ -50,6 +56,7 @@ async function buscarBGG(texto) {
 
 async function traerJuego(id) {
   const item = (await pedir('/juego?id=' + id)).querySelector('item');
+  if (!item) throw new Error('BGG no devolvió datos de ese juego');
   const v = s => item.querySelector(s)?.getAttribute('value');
   const html = item.querySelector('description')?.textContent ?? '';
   return {
@@ -62,7 +69,7 @@ async function traerJuego(id) {
 
 function aviso(texto) { $('#bgg').replaceChildren(crear('p', texto, 'aviso')); }
 
-async function mostrarResultados(texto) {
+async function mostrarResultados(texto, vincularA) {
   aviso('Buscando en BoardGameGeek…');
   try {
     const lista = await buscarBGG(texto);
@@ -71,7 +78,7 @@ async function mostrarResultados(texto) {
     lista.forEach(r => ul.append(crear('li', '', 'resultado')));
     ul.querySelectorAll('li').forEach((li, i) => {
       const r = lista[i];
-      li.append(crear('span', `${r.nombre} (${r.anio ?? '?'})`), crear('button', 'Agregar', 'activo', () => agregarBGG(r)));
+      li.append(crear('span', `${r.nombre} (${r.anio ?? '?'})`), crear('button', vincularA ? 'Elegir' : 'Agregar', 'activo', () => vincularA ? vincular(vincularA, r) : agregarBGG(r)));
     });
     $('#bgg').replaceChildren(ul, crear('button', 'Cerrar', '', () => $('#bgg').replaceChildren()));
   } catch { aviso('No se pudo conectar con BGG. Revisá tu conexión.'); }
@@ -89,23 +96,73 @@ async function agregarBGG(r) {
   } catch { aviso('No se pudieron traer los datos. Probá de nuevo.'); }
 }
 
-// Para los juegos que ya estaban cargados: busca el nombre exacto en BGG
-async function completar(juego, boton) {
-  boton.textContent = 'Buscando…';
+// ---- Carga automática de datos: se hace sola, de a un juego, en segundo plano ----
+const PAUSA_BGG = 1000;   // BGG pide no hacer muchos pedidos juntos
+const estadoBGG = crear('p', '', 'aviso');
+let sinBGG = leer('gaia-sin-bgg', []);   // juegos que BGG no encontró con ese nombre exacto
+let cargandoBGG = false;
+let fallaBGG = false;
+
+async function traerPendientes() {
+  if (cargandoBGG || !navigator.onLine) return;
+  const pendientes = [...BASE, ...propios].filter(j => !datos[j] && !sinBGG.includes(j));
+  if (!pendientes.length) { estadoBGG.replaceChildren(); return; }
+  cargandoBGG = true;
+  fallaBGG = false;
+  let hechos = 0;
   try {
-    const lista = await buscarBGG(juego);
-    const r = lista.find(x => x.nombre.toLowerCase() === juego.toLowerCase()) ?? lista[0];
-    if (!r) throw new Error();
-    datos[juego] = await traerJuego(r.id);
-    guardar('gaia-datos', datos);
+    for (const juego of pendientes) {
+      estadoBGG.textContent = `Trayendo datos de BGG… (${hechos + 1} de ${pendientes.length})`;
+      const lista = await buscarBGG(juego, true);
+      const exactos = lista.filter(r => r.nombre.toLowerCase() === juego.toLowerCase()).sort((a, b) => a.id - b.id);
+      if (exactos.length) {
+        datos[juego] = await traerJuego(exactos[0].id);
+        guardar('gaia-datos', datos);
+      } else {
+        sinBGG.push(juego);
+        guardar('gaia-sin-bgg', sinBGG);
+      }
+      hechos++;
+      dibujar();   // la tarjeta se completa apenas llegan sus datos
+      await new Promise(ok => setTimeout(ok, PAUSA_BGG));
+    }
+    estadoBGG.replaceChildren();
+  } catch (e) {
+    fallaBGG = true;
+    estadoBGG.replaceChildren(
+      crear('span', `No se pudo traer los datos de BGG (${e.message ?? e}). `),
+      crear('button', 'Reintentar', 'chico', () => { estadoBGG.replaceChildren(); traerPendientes(); }));
     dibujar();
-  } catch { boton.textContent = 'No se pudo, reintentar'; }
+  } finally {
+    cargandoBGG = false;
+  }
+}
+
+// Para un juego que BGG no encontró con su nombre: se elige a mano de una lista
+function elegirBGG(juego) {
+  mostrarResultados(juego, juego);
+  $('#bgg').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function vincular(juego, r) {
+  aviso('Trayendo datos…');
+  try {
+    datos[juego] = await traerJuego(r.id);
+    sinBGG = sinBGG.filter(j => j !== juego);
+    guardar('gaia-datos', datos);
+    guardar('gaia-sin-bgg', sinBGG);
+    $('#bgg').replaceChildren();
+    dibujar();
+  } catch (e) { aviso('No se pudieron traer los datos: ' + (e.message ?? e)); }
 }
 
 // ---- Pantalla ----
 function ficha(juego) {
   const d = datos[juego];
-  if (!d) return crear('button', 'Traer datos de BGG', 'chico', e => completar(juego, e.target));
+  if (!d) {
+    if (sinBGG.includes(juego)) return crear('button', 'Buscar en BGG manualmente', 'chico', () => elegirBGG(juego));
+    return crear('p', navigator.onLine && !fallaBGG ? 'Buscando datos…' : 'Sin datos de BGG todavía.', 'aviso');
+  }
   const caja = crear('div', '', 'datos');
   const jug = d.min === d.max ? d.min : `${d.min}-${d.max}`;
   const texto = crear('p', `${jug} jugadores · ${d.tiempo} min · ${d.anio}`);
@@ -173,7 +230,11 @@ $('#nuevo').onsubmit = e => {
   }
   e.target.reset();
   dibujar();
+  traerPendientes();
 };
 
 dibujar();
+$('#lista').before(estadoBGG);
+window.addEventListener('online', traerPendientes);
+traerPendientes();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
