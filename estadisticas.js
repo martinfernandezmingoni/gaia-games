@@ -146,6 +146,7 @@ function filaPartida(p) {
 
   fila.append(detalle, crear('button', 'Borrar partida', 'chico', () => {
     if (!confirm('¿Borrar esta partida del historial?')) return;
+    registrarBorrada(p.id);
     historial.splice(historial.indexOf(p), 1);
     guardar('gaia-historial', historial);
     dibujarHistorial();

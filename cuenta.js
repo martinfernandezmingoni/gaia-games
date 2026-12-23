@@ -39,10 +39,11 @@ async function vistaConectado(cuerpo, usuario) {
   } else {
     cuerpo.append(crear('p', error ? 'No se pudo leer tu perfil: ' + error.message : 'Tu cuenta existe, pero todavía no tiene perfil creado en la nube.', 'aviso'));
   }
-  cuerpo.append(crear('button', 'Cerrar sesión', 'ancho', async () => {
-    await nube.auth.signOut();
-    dibujarAmigos();
-  }));
+  const estado = crear('p', estadoSync, 'aviso');
+  estado.id = 'estado-sync';
+  cuerpo.append(estado,
+    crear('button', 'Sincronizar ahora', 'ancho activo', sincronizar),
+    crear('button', 'Cerrar sesión', 'ancho', cerrarSesionSegura));
 }
 
 function vistaEntrar(cuerpo) {
@@ -86,6 +87,7 @@ function vistaEntrar(cuerpo) {
         enviar.disabled = false;
         return;
       }
+      if (await entrarSeguro(data.user)) await sincronizar();
       dibujarAmigos();
     } catch (err) {
       aviso.textContent = traducirError(err.message);

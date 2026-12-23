@@ -114,7 +114,7 @@ function terminar() {
   const mejor = Math[partida.gana === 'mas' ? 'max' : 'min'](...totales);
   const ganador = partida.jugadores.filter((_, i) => totales[i] === mejor).join(' y ');
   if (!confirm(`Gana ${ganador} con ${mejor}. ¿Guardar la partida?`)) return;
-  historial.unshift({ ...partida, ganador, fecha: new Date().toLocaleDateString('es-AR') });
+  historial.unshift({ ...partida, ganador, fecha: new Date().toLocaleDateString('es-AR'), id: crypto.randomUUID(), creada: Date.now() });
   guardar('gaia-historial', historial);
   partida = null;
   guardar('gaia-partida', null);

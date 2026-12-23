@@ -30,6 +30,7 @@ function validarRespaldo(r) {
 
 // Reemplaza los datos del celu por los del respaldo
 function aplicarRespaldo(r) {
+  localStorage.setItem('gaia-sucio', '1');   // para que se sincronice con la nube
   for (const k of Object.keys(TIPOS_RESPALDO)) {
     if (k in r.datos) localStorage.setItem(k, JSON.stringify(r.datos[k]));
     else localStorage.removeItem(k);

@@ -7,7 +7,10 @@ function leer(clave, inicial) {
   try { return JSON.parse(localStorage.getItem(clave)) ?? inicial; }
   catch { return inicial; }
 }
-const guardar = (clave, valor) => localStorage.setItem(clave, JSON.stringify(valor));
+const guardar = (clave, valor) => {
+  localStorage.setItem(clave, JSON.stringify(valor));
+  if (typeof avisarCambio === 'function') avisarCambio(clave);   // sync.js
+};
 
 let propios = leer('gaia-propios', []);
 let marcas = leer('gaia-marcas', {});   // { "Catan": { tengo: true } }
