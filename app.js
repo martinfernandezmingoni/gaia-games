@@ -54,16 +54,25 @@ async function buscarBGG(texto, alternos = false) {
     .slice(0, 15);
 }
 
+const VERSION_DATOS = 2;   // sube cuando la ficha necesita datos nuevos: se vuelven a pedir una vez
+
 async function traerJuego(id) {
   const item = (await pedir('/juego?id=' + id)).querySelector('item');
   if (!item) throw new Error('BGG no devolvió datos de ese juego');
   const v = s => item.querySelector(s)?.getAttribute('value');
+  const numero = s => { const x = parseFloat(v(s)); return isNaN(x) || x === 0 ? null : x; };
+  const rank = item.querySelector('statistics ratings ranks rank[name=boardgame]')?.getAttribute('value');
   const html = item.querySelector('description')?.textContent ?? '';
   return {
-    id,
+    v: VERSION_DATOS, id,
+    nombre: item.querySelector('name[type=primary]')?.getAttribute('value'),
     img: item.querySelector('thumbnail')?.textContent.trim() ?? '',
+    foto: item.querySelector('image')?.textContent.trim() ?? '',
     desc: new DOMParser().parseFromString(html, 'text/html').documentElement.textContent.trim(),
-    min: v('minplayers'), max: v('maxplayers'), tiempo: v('playingtime'), anio: v('yearpublished'),
+    min: v('minplayers'), max: v('maxplayers'), tiempo: v('playingtime'), tmin: v('minplaytime'), tmax: v('maxplaytime'),
+    edad: numero('minage'), anio: v('yearpublished'),
+    nota: numero('statistics ratings average'), votos: numero('statistics ratings usersrated'),
+    peso: numero('statistics ratings averageweight'), rank: /^\d+$/.test(rank ?? '') ? Number(rank) : null,
   };
 }
 
@@ -97,7 +106,7 @@ async function agregarBGG(r) {
 }
 
 // ---- Carga automática de datos: se hace sola, de a un juego, en segundo plano ----
-const PAUSA_BGG = 1000;   // BGG pide no hacer muchos pedidos juntos
+const PAUSA_BGG = 2000;   // BGG pide no hacer muchos pedidos juntos
 const estadoBGG = crear('p', '', 'aviso');
 let sinBGG = leer('gaia-sin-bgg', []);   // juegos que BGG no encontró con ese nombre exacto
 let cargandoBGG = false;
@@ -105,7 +114,7 @@ let fallaBGG = false;
 
 async function traerPendientes() {
   if (cargandoBGG || !navigator.onLine) return;
-  const pendientes = [...BASE, ...propios].filter(j => !datos[j] && !sinBGG.includes(j));
+  const pendientes = [...BASE, ...propios].filter(j => (!datos[j] || datos[j].v !== VERSION_DATOS) && !sinBGG.includes(j));
   if (!pendientes.length) { estadoBGG.replaceChildren(); return; }
   cargandoBGG = true;
   fallaBGG = false;
@@ -113,10 +122,13 @@ async function traerPendientes() {
   try {
     for (const juego of pendientes) {
       estadoBGG.textContent = `Trayendo datos de BGG… (${hechos + 1} de ${pendientes.length})`;
-      const lista = await buscarBGG(juego, true);
-      const exactos = lista.filter(r => r.nombre.toLowerCase() === juego.toLowerCase()).sort((a, b) => a.id - b.id);
-      if (exactos.length) {
-        datos[juego] = await traerJuego(exactos[0].id);
+      let id = datos[juego]?.id;   // si ya lo conocemos, no hace falta buscarlo
+      if (!id) {
+        const lista = await buscarBGG(juego, true);
+        id = lista.filter(r => r.nombre.toLowerCase() === juego.toLowerCase()).sort((a, b) => a.id - b.id)[0]?.id;
+      }
+      if (id) {
+        datos[juego] = await traerJuego(id);
         guardar('gaia-datos', datos);
       } else {
         sinBGG.push(juego);
@@ -157,26 +169,40 @@ async function vincular(juego, r) {
 }
 
 // ---- Pantalla ----
-function ficha(juego) {
+function alternarEstado(juego, tipo) {
+  const activo = !!marcas[juego]?.[tipo];
+  // Un juego no puede estar en las dos listas a la vez
+  marcas[juego] = activo ? {} : { [tipo]: true };
+  guardar('gaia-marcas', marcas);
+}
+
+function textoCorto(juego) {
   const d = datos[juego];
-  if (!d) {
-    if (sinBGG.includes(juego)) return crear('button', 'Buscar en BGG manualmente', 'chico', () => elegirBGG(juego));
-    return crear('p', navigator.onLine && !fallaBGG ? 'Buscando datos…' : 'Sin datos de BGG todavía.', 'aviso');
+  if (!d) return sinBGG.includes(juego) ? 'Sin datos de BGG' : (navigator.onLine && !fallaBGG ? 'Buscando datos…' : 'Sin datos todavía');
+  return `${d.min && d.max ? (d.min === d.max ? d.min : d.min + '-' + d.max) : '?'} jug · ${d.tiempo ?? '?'} min`;
+}
+
+function filaJuego(juego) {
+  const d = datos[juego];
+  const li = crear('li', '', 'fila-juego');
+  const abrir = crear('button', '', 'abrir', () => abrirFicha(juego));
+  abrir.setAttribute('aria-label', `Ver ${juego}`);
+  let mini;
+  if (d?.img) { mini = crear('img', '', 'miniatura'); mini.src = d.img; mini.alt = ''; mini.loading = 'lazy'; }
+  else mini = crear('span', juego.slice(0, 1).toUpperCase(), 'miniatura vacia');
+  const info = crear('span', '', 'info');
+  info.append(crear('strong', juego, 'nombre'), crear('small', textoCorto(juego)));
+  abrir.append(mini, info);
+
+  const estados = crear('div', '', 'estados');
+  for (const [tipo, etiqueta] of [['tengo', 'Tengo'], ['quiero', 'Quiero']]) {
+    const activo = !!marcas[juego]?.[tipo];
+    const b = crear('button', etiqueta, activo ? tipo : '', () => { alternarEstado(juego, tipo); dibujar(); });
+    b.setAttribute('aria-pressed', activo);
+    estados.append(b);
   }
-  const caja = crear('div', '', 'datos');
-  const jug = d.min === d.max ? d.min : `${d.min}-${d.max}`;
-  const texto = crear('p', `${jug} jugadores · ${d.tiempo} min · ${d.anio}`);
-  if (d.img) {
-    const img = crear('img');
-    img.src = d.img; img.alt = ''; img.loading = 'lazy';
-    caja.append(img);
-  }
-  const mas = crear('details');
-  mas.append(crear('summary', 'Descripción'), crear('p', d.desc));
-  const texto2 = crear('div');
-  texto2.append(texto, mas);
-  caja.append(texto2);
-  return caja;
+  li.append(abrir, estados);
+  return li;
 }
 
 function dibujar() {
@@ -186,25 +212,7 @@ function dibujar() {
     .filter(j => filtro === 'todos' || marcas[j]?.[filtro])
     .sort((a, b) => a.localeCompare(b));
 
-  const tarjetas = juegos.map(juego => {
-    const li = crear('li');
-    const botones = crear('div');
-    for (const [tipo, etiqueta] of [['tengo', 'Lo tengo'], ['quiero', 'Lo quiero']]) {
-      const activo = !!marcas[juego]?.[tipo];
-      const b = crear('button', etiqueta, activo ? tipo : '', () => {
-        // Un juego no puede estar en las dos listas a la vez
-        marcas[juego] = activo ? {} : { [tipo]: true };
-        guardar('gaia-marcas', marcas);
-        dibujar();
-      });
-      b.setAttribute('aria-pressed', activo);
-      botones.append(b);
-    }
-    li.append(crear('h2', juego), ficha(juego), crear('button', 'Reglas y ayuda memoria', 'chico', () => abrirReglas(juego)), botones);
-    return li;
-  });
-  $('#lista').replaceChildren(...tarjetas);
-
+  $('#lista').replaceChildren(...juegos.map(filaJuego));
   if (!juegos.length) {
     $('#lista').append(crear('li', 'No hay juegos acá todavía. Probá en «Todos» o buscalo en BGG.', 'vacio'));
   }

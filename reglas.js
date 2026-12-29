@@ -88,7 +88,7 @@ function abrirReglas(juego) {
   const n = notas[juego] ?? { texto: '', video: '' };
   const guardarNota = () => { notas[juego] = n; guardar('gaia-notas', notas); };
 
-  zona.replaceChildren(crear('button', 'Volver a la ludoteca', 'activo ancho', cerrarReglas), crear('h2', juego));
+  zona.replaceChildren(crear('button', 'Volver al juego', 'activo ancho', cerrarReglas), crear('h2', juego));
   if (typeof AYUDAS !== 'undefined' && AYUDAS[juego]) {
     zona.append(crear('button', 'Ayuda memoria', 'ancho activo', () => abrirAyuda(juego)));
   }
@@ -128,11 +128,15 @@ function abrirReglas(juego) {
   mostrarPantalla('#reglas');
 }
 
-function cerrarReglas() { mostrarPantalla(null); }
+function cerrarReglas() {
+  if (fichaActual) abrirFicha(fichaActual.juego, fichaActual.externo);
+  else mostrarPantalla(null);
+}
 
 // Muestra una sola pantalla a la vez; null vuelve a la ludoteca
 function mostrarPantalla(id) {
   $('#reglas').hidden = id !== '#reglas';
+  $('#ficha').hidden = id !== '#ficha';
   $('main').hidden = id !== null;
   $('.barra').hidden = id !== null;
   window.scrollTo(0, 0);
