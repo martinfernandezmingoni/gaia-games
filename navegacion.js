@@ -1,0 +1,43 @@
+// Botón "atrás" del celu: cada pantalla nueva se apila en el historial del navegador,
+// así "atrás" vuelve un paso y recién en la ludoteca (la pantalla principal) cierra la app.
+const INICIO = { d: 0, t: 'ludoteca' };   // d = cuántos pasos hay desde la ludoteca
+history.replaceState(INICIO, '');
+
+const estadoActual = () => history.state ?? INICIO;
+const empujar = (t, extra = {}) => history.pushState({ d: estadoActual().d + 1, t, ...extra }, '');
+const volver = () => estadoActual().d > 0 ? history.back() : irInicio();
+const despuesDeVolver = fn => window.addEventListener('popstate', fn, { once: true });
+
+function irInicio() {
+  fichaActual = null;
+  mostrarPantalla(null);
+  mostrarTab('ludoteca');
+  dibujar();
+}
+
+// Cambia de pestaña (Ludoteca, Partida, Historial, Amigos)
+function irA(pantalla) {
+  const e = estadoActual();
+  if (pantalla === 'ludoteca') { e.d > 0 ? history.go(-e.d) : mostrarTab('ludoteca'); return; }
+  if (e.t === 'amigo') {   // estás viendo la ludoteca de un amigo: primero salís de ahí
+    despuesDeVolver(() => irA(pantalla));
+    history.go(-(e.d - 1));
+    return;
+  }
+  if (e.t === 'tab') history.replaceState({ d: 1, t: 'tab', p: pantalla }, '');   // entre pestañas no se apila
+  else empujar('tab', { p: pantalla });
+  mostrarTab(pantalla);
+}
+
+function irAFicha(juego) { empujar('ficha'); abrirFicha(juego); }
+function irAReglas(juego) { empujar('reglas'); abrirReglas(juego); }
+
+window.addEventListener('popstate', e => {
+  if (typeof capa !== 'undefined' && !capa.hidden) { cerrarAyudaBajo(); return; }   // se cerró la hoja de ayuda
+  const s = e.state ?? INICIO;
+  if (s.t === 'tab') { mostrarPantalla(null); mostrarTab(s.p); }
+  else if (s.t === 'ficha' && fichaActual) abrirFicha(fichaActual.juego, fichaActual.externo);
+  else if (s.t === 'ludoteca') irInicio();
+  else if (['amigo', 'reglas', 'ayuda'].includes(s.t)) { /* son pantallas hacia adelante: no se restauran */ }
+  else { history.replaceState(INICIO, ''); irInicio(); }
+});

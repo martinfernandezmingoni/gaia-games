@@ -17,6 +17,8 @@ function abrirAyuda(juego) {
   capa.hidden = false;
   capa.scrollTop = 0;
   document.body.style.overflow = 'hidden';
+  empujar('ayuda');
 }
-function cerrarAyuda() { capa.hidden = true; document.body.style.overflow = ''; }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarAyuda(); });
+function cerrarAyudaBajo() { capa.hidden = true; document.body.style.overflow = ''; }
+function cerrarAyuda() { volver(); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !capa.hidden) cerrarAyuda(); });

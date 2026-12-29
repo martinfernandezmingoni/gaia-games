@@ -128,10 +128,7 @@ function abrirReglas(juego) {
   mostrarPantalla('#reglas');
 }
 
-function cerrarReglas() {
-  if (fichaActual) abrirFicha(fichaActual.juego, fichaActual.externo);
-  else mostrarPantalla(null);
-}
+function cerrarReglas() { volver(); }
 
 // Muestra una sola pantalla a la vez; null vuelve a la ludoteca
 function mostrarPantalla(id) {

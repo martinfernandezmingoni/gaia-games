@@ -6,7 +6,7 @@ let mensajeAmistades = '';
 const codigoLink = new URLSearchParams(location.search).get('amigo');
 if (codigoLink) {
   localStorage.setItem('gaia-codigo-pendiente', codigoLink.trim().toUpperCase());
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(INICIO, '', location.pathname);
   irA('amigos');
 }
 
@@ -146,11 +146,12 @@ function pintarAmistades(caja) {
 
 async function verLudoteca(amigo) {
   const zona = $('#amigos');
-  const volver = crear('button', 'Volver', 'ancho activo', dibujarAmigos);
-  zona.replaceChildren(volver, crear('h2', `Ludoteca de ${amigo.nombre}`), crear('p', 'Cargando…'));
+  empujar('amigo');
+  const atras = crear('button', 'Volver', 'ancho activo', volver);
+  zona.replaceChildren(atras, crear('h2', `Ludoteca de ${amigo.nombre}`), crear('p', 'Cargando…'));
   try {
     const d = await rpc('ludoteca_de', { amigo: amigo.otro });
-    if (!d) { zona.replaceChildren(volver, crear('p', 'Ya no tenés acceso a esta ludoteca.')); return; }
+    if (!d) { zona.replaceChildren(atras, crear('p', 'Ya no tenés acceso a esta ludoteca.')); return; }
     const juegos = tipo => Object.entries(d.marcas).filter(([, v]) => v[tipo]).map(([j]) => j).sort((a, b) => a.localeCompare(b));
     const lista = (titulo, items, nota) => {
       const bloque = [crear('h3', `${titulo} (${items.length})`)];
@@ -158,11 +159,11 @@ async function verLudoteca(amigo) {
       items.forEach(j => bloque.push(crear('p', j + (nota(j) ? ` · ${nota(j)}` : ''), 'ficha')));
       return bloque;
     };
-    zona.replaceChildren(volver, crear('h2', `Ludoteca de ${d.nombre}`),
+    zona.replaceChildren(atras, crear('h2', `Ludoteca de ${d.nombre}`),
       ...lista('Tiene', juegos('tengo'), j => marcas[j]?.tengo ? 'vos también' : ''),
       ...lista('Quiere', juegos('quiero'), j => marcas[j]?.tengo ? '¡vos lo tenés!' : ''));
   } catch (e) {
-    zona.replaceChildren(volver, crear('p', 'No se pudo cargar: ' + (e.message ?? e), 'aviso'));
+    zona.replaceChildren(atras, crear('p', 'No se pudo cargar: ' + (e.message ?? e), 'aviso'));
   }
 }
 

@@ -40,7 +40,7 @@ function abrirFicha(juego, externo) {
     zona.append(chips);
   } else {
     zona.append(sinBGG.includes(juego)
-      ? crear('button', 'Buscar este juego en BGG', 'ancho', () => { cerrarFicha(); elegirBGG(juego); })
+      ? crear('button', 'Buscar este juego en BGG', 'ancho', () => { despuesDeVolver(() => elegirBGG(juego)); volver(); })
       : crear('p', 'Todavía no hay datos de BGG para este juego.', 'aviso'));
   }
 
@@ -57,7 +57,7 @@ function abrirFicha(juego, externo) {
     estados.append(botones[tipo]);
   }
   pintar();
-  zona.append(estados, crear('button', 'Reglas y resumen', 'ancho', () => abrirReglas(juego)));
+  zona.append(estados, crear('button', 'Reglas y resumen', 'ancho', () => irAReglas(juego)));
   if (typeof AYUDAS !== 'undefined' && AYUDAS[juego]) zona.append(crear('button', 'Ayuda memoria', 'ancho', () => abrirAyuda(juego)));
   const video = notas[juego]?.video;
   if (/^https?:\/\//.test(video ?? '')) {
@@ -80,11 +80,7 @@ function abrirFicha(juego, externo) {
   mostrarPantalla('#ficha');
 }
 
-function cerrarFicha() {
-  fichaActual = null;
-  mostrarPantalla(null);
-  dibujar();
-}
+function cerrarFicha() { volver(); }
 
 // Si el juego no estaba en la ludoteca (viene de un link), se agrega al marcarlo
 function marcarDesdeFicha(nombre, tipo, externo) {
@@ -111,6 +107,7 @@ async function compartirJuego(nombre, d) {
 
 // Link recibido: ?juego=ID
 async function abrirFichaPorId(id) {
+  empujar('ficha');
   const conocido = Object.keys(datos).find(j => String(datos[j].id) === id);
   if (conocido) { abrirFicha(conocido); return; }
   const zona = $('#ficha');
@@ -126,6 +123,6 @@ async function abrirFichaPorId(id) {
 }
 const juegoLink = new URLSearchParams(location.search).get('juego');
 if (juegoLink && /^\d+$/.test(juegoLink)) {
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(INICIO, '', location.pathname);
   abrirFichaPorId(juegoLink);
 }

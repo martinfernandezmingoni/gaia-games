@@ -2,7 +2,7 @@ let amigos = leer('gaia-amigos', []);   // ["Ana", "Leo"]
 let yo = leer('gaia-yo', '');           // mi nombre
 
 // ---- Navegación entre las tres pantallas ----
-function irA(pantalla) {
+function mostrarTab(pantalla) {
   $('main').hidden = pantalla !== 'ludoteca';
   $('#anotador').hidden = pantalla !== 'partida';
   $('#amigos').hidden = pantalla !== 'amigos';

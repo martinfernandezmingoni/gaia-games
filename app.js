@@ -240,7 +240,7 @@ function textoCorto(juego) {
 function filaJuego(juego) {
   const d = datos[juego];
   const li = crear('li', '', 'fila-juego');
-  const abrir = crear('button', '', 'abrir', () => abrirFicha(juego));
+  const abrir = crear('button', '', 'abrir', () => irAFicha(juego));
   abrir.setAttribute('aria-label', `Ver ${juego}`);
   let mini;
   if (d?.img) { mini = crear('img', '', 'miniatura'); mini.src = d.img; mini.alt = ''; mini.loading = 'lazy'; }
