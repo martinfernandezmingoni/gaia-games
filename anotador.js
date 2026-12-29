@@ -2,14 +2,6 @@ let partida = leer('gaia-partida', null);
 let historial = leer('gaia-historial', []);
 let jugador = 0;
 
-// Crea un elemento con texto, clase y acción al tocarlo
-function el(tag, texto = '', clase = '', accion) {
-  const e = document.createElement(tag);
-  e.textContent = texto;
-  e.className = clase;
-  if (accion) e.onclick = accion;
-  return e;
-}
 const total = (p, i) => p.puntos.filter(x => x.j === i).reduce((s, x) => s + x.n, 0);
 
 function sumar(n) {
@@ -29,7 +21,7 @@ function anotador() {
 }
 
 function inicio(zona) {
-  const form = el('form', '', 'columna');
+  const form = crear('form', '', 'columna');
   form.innerHTML = `<h2>Nueva partida</h2>
     <label>Juego <select name="juego"></select></label>
     <div id="elegir"></div>
@@ -58,32 +50,32 @@ function inicio(zona) {
 }
 
 function enJuego(zona) {
-  zona.append(el('h2', `${partida.juego}, ronda ${partida.ronda}`));
+  zona.append(crear('h2', `${partida.juego}, ronda ${partida.ronda}`));
   partida.jugadores.forEach((nombre, i) => {
     const t = total(partida, i);
     const ronda = partida.puntos.filter(x => x.j === i && x.r === partida.ronda).reduce((s, x) => s + x.n, 0);
     const llego = partida.limite && t >= partida.limite ? ' 🏆' : '';
-    zona.append(el('button', `${nombre}: ${t} (ronda ${ronda})${llego}`, 'jugador' + (i === jugador ? ' activo' : ''),
+    zona.append(crear('button', `${nombre}: ${t} (ronda ${ronda})${llego}`, 'jugador' + (i === jugador ? ' activo' : ''),
       () => { jugador = i; anotador(); }));
   });
 
-  const rueda = el('div', '0', 'rueda');
+  const rueda = crear('div', '0', 'rueda');
   rueda.setAttribute('aria-label', 'Rueda de puntos: girá a la derecha para sumar, a la izquierda para restar');
   girar(rueda);
 
-  const fila = el('div', '', 'fila');
-  const numero = el('input');
+  const fila = crear('div', '', 'fila');
+  const numero = crear('input');
   numero.type = 'number';
   numero.min = 1;
   numero.placeholder = 'Puntos';
   const valor = () => Math.abs(Math.round(Number(numero.value)));
-  fila.append(el('button', 'Restar', '', () => sumar(-valor())), numero, el('button', 'Sumar', '', () => sumar(valor())));
+  fila.append(crear('button', 'Restar', '', () => sumar(-valor())), numero, crear('button', 'Sumar', '', () => sumar(valor())));
 
   zona.append(rueda, fila,
-    el('button', 'Deshacer último', 'ancho', () => { partida.puntos.pop(); cambiar(); }),
-    el('button', 'Siguiente ronda', 'ancho', () => { partida.ronda++; jugador = 0; cambiar(); }),
-    el('button', 'Terminar y guardar', 'ancho activo', terminar),
-    el('button', 'Descartar partida', 'ancho', () => {
+    crear('button', 'Deshacer último', 'ancho', () => { partida.puntos.pop(); cambiar(); }),
+    crear('button', 'Siguiente ronda', 'ancho', () => { partida.ronda++; jugador = 0; cambiar(); }),
+    crear('button', 'Terminar y guardar', 'ancho activo', terminar),
+    crear('button', 'Descartar partida', 'ancho', () => {
       if (confirm('¿Descartar esta partida?')) { partida = null; cambiar(); }
     }));
 }

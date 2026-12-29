@@ -4,6 +4,7 @@ const CLAVES_LOCALES = [...CLAVES_AJUSTES, 'gaia-historial', 'gaia-partida', 'ga
 
 let estadoSync = localStorage.getItem('gaia-ultima-sync') ? 'Sincronizado' : 'Sin sincronizar todavía';
 let sincronizando = false;
+let repetirSync = false;   // pidieron sincronizar mientras ya había una en curso
 let temporizador = null;
 let ultimoIntento = 0;
 
@@ -69,13 +70,15 @@ async function sincAjustes(uid) {
   else { resultado = fusionar(mio, remoto.datos); aplicarAjustes(resultado); cambio = true; subir = true; }
 
   let nuevaBase = remoto?.actualizado;
+  const antes = JSON.stringify(ajustesLocales());
   if (subir) {
     const { data, error: e } = await nube.from('ajustes').upsert({ user_id: uid, datos: resultado }).select('actualizado').single();
     if (e) throw e;
     nuevaBase = data.actualizado;
   }
   localStorage.setItem('gaia-base', nuevaBase);
-  localStorage.removeItem('gaia-sucio');
+  // Si cambiaste algo mientras se subía, sigue marcado como pendiente para la próxima
+  if (JSON.stringify(ajustesLocales()) === antes) localStorage.removeItem('gaia-sucio');
   return cambio;
 }
 
@@ -84,13 +87,51 @@ const claveFecha = p => p.creada ?? (() => {
   return new Date(y, m - 1, d).getTime() || 0;
 })();
 
+// Sube partidas nuevas y devuelve los id que quedaron en la nube.
+// Un respaldo de otra cuenta trae id que ya son de ella: esas partidas se guardan en la tuya con un id nuevo.
+async function subirPartidas(uid, nuevas) {
+  if (!nuevas.length) return [];
+  const filas = nuevas.map(p => ({ id: p.id, user_id: uid, datos: p }));
+  // Las que ya existen se saltean, en vez de rechazar todo el envío
+  const { data: subidas, error } = await nube.from('partidas').upsert(filas, { ignoreDuplicates: true }).select('id');
+  if (error) throw error;
+  const listas = new Set(subidas.map(f => f.id));
+  if (filas.every(f => listas.has(f.id))) return [...listas];
+
+  // Las salteadas pueden ser mías (las subió recién otro celu) o de otra cuenta
+  const { data: mias, error: e1 } = await nube.from('partidas').select('id').eq('user_id', uid);
+  if (e1) throw e1;
+  mias.forEach(f => listas.add(f.id));
+  const ajenas = nuevas.filter(p => !listas.has(p.id));
+  // "origen" recuerda el id anterior, para no duplicarlas si se restaura el mismo respaldo otra vez
+  const yaCopiadas = new Set(historial.map(p => p.origen).filter(Boolean));
+  const copiar = ajenas.filter(p => !yaCopiadas.has(p.id)).map(p => ({ p, id: crypto.randomUUID(), origen: p.id }));
+  if (copiar.length) {
+    const { error: e2 } = await nube.from('partidas').upsert(copiar.map(({ p, id, origen }) => ({ id, user_id: uid, datos: { ...p, id, origen } })));
+    if (e2) throw e2;
+  }
+  const borradas = leer('gaia-borradas', []);
+  copiar.forEach(({ p, id, origen }) => {
+    p.id = id; p.origen = origen;
+    listas.add(id);
+    if (borradas.includes(origen)) registrarBorrada(id);   // la borraste mientras se subía
+  });
+  ajenas.filter(p => yaCopiadas.has(p.id)).forEach(p => {
+    const i = historial.indexOf(p);
+    if (i >= 0) historial.splice(i, 1);
+  });
+  localStorage.setItem('gaia-historial', JSON.stringify(historial));
+  return [...listas];
+}
+
 async function sincPartidas(uid) {
   // 1) Borrar en la nube lo que borré acá
   const borradas = leer('gaia-borradas', []);
   if (borradas.length) {
     const { error } = await nube.from('partidas').delete().in('id', borradas).eq('user_id', uid);
     if (error) throw error;
-    localStorage.removeItem('gaia-borradas');
+    // Se conservan las que hayas borrado mientras tanto
+    localStorage.setItem('gaia-borradas', JSON.stringify(leer('gaia-borradas', []).filter(id => !borradas.includes(id))));
   }
   // 2) Traer lo que hay en la nube
   const { data: filas, error } = await nube.from('partidas').select('id, datos').eq('user_id', uid);
@@ -108,12 +149,12 @@ async function sincPartidas(uid) {
   for (const [id, d] of enNube) if (!locales.has(id)) { historial.push({ ...d, id }); cambio = true; }
 
   // 3) Subir lo que la nube no tiene
-  const subir = historial.filter(p => !enNube.has(p.id)).map(p => ({ id: p.id, user_id: uid, datos: p }));
-  if (subir.length) {
-    const { error: e } = await nube.from('partidas').upsert(subir);
-    if (e) throw e;
-  }
-  localStorage.setItem('gaia-subidas', JSON.stringify(historial.map(p => p.id)));
+  const subir = historial.filter(p => !enNube.has(p.id));
+  const pedidas = new Set(subir.map(p => p.id));
+  const nuevas = await subirPartidas(uid, subir);
+  if (subir.some(p => !pedidas.has(p.id)) || subir.some(p => !historial.includes(p))) cambio = true;
+  // Solo las que están de verdad en la nube: una partida terminada durante la subida todavía no lo está
+  localStorage.setItem('gaia-subidas', JSON.stringify(unir([...enNube.keys()], nuevas)));
   if (cambio) {
     historial.sort((a, b) => claveFecha(b) - claveFecha(a));
     localStorage.setItem('gaia-historial', JSON.stringify(historial));
@@ -128,9 +169,10 @@ function refrescarPantalla() {
   if (!$('#historial').hidden) dibujarHistorial();
 }
 
-// Devuelve true si salió bien
+// Devuelve true si salió bien y no quedaron ajustes sin subir
 async function sincronizar() {
-  if (!nube || sincronizando || !navigator.onLine) return false;
+  if (sincronizando) { repetirSync = true; return false; }
+  if (!nube || !navigator.onLine) return false;
   const { data: { session } } = await nube.auth.getSession();
   if (!session) return false;
   const uid = session.user.id;
@@ -146,12 +188,17 @@ async function sincronizar() {
     localStorage.setItem('gaia-ultima-sync', new Date().toISOString());
     ponerEstado('Sincronizado a las ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }));
     if (a || b) refrescarPantalla();
-    return true;
+    return localStorage.getItem('gaia-sucio') !== '1';
   } catch (e) {
     ponerEstado('No se pudo sincronizar: ' + (e.message ?? e));
     return false;
   } finally {
     sincronizando = false;
+    if (repetirSync) {
+      repetirSync = false;
+      clearTimeout(temporizador);
+      temporizador = setTimeout(sincronizar, 3000);
+    }
   }
 }
 

@@ -35,6 +35,8 @@ function aplicarRespaldo(r) {
     if (k in r.datos) localStorage.setItem(k, JSON.stringify(r.datos[k]));
     else localStorage.removeItem(k);
   }
+  // Se olvida qué partidas ya se habían subido: si no, las recuperadas parecen borradas desde otro celu
+  localStorage.removeItem('gaia-subidas');
 }
 
 function archivoRespaldo() {
@@ -89,7 +91,8 @@ function seccionRespaldo() {
     const cuando = isNaN(fecha) ? 'una fecha desconocida' : fecha.toLocaleDateString('es-AR');
     const partidas = r.datos['gaia-historial']?.length ?? 0;
     const cantAmigos = r.datos['gaia-amigos']?.length ?? 0;
-    if (!confirm(`Este respaldo es del ${cuando} y tiene ${partidas} partidas y ${cantAmigos} amigos.\n\nVa a REEMPLAZAR lo que hay ahora en este celu. ¿Continuar?`)) return;
+    const conCuenta = localStorage.getItem('gaia-dueno') ? ' Las partidas que ya están guardadas en tu cuenta no se borran: se suman a las del respaldo.' : '';
+    if (!confirm(`Este respaldo es del ${cuando} y tiene ${partidas} partidas y ${cantAmigos} amigos.\n\nVa a REEMPLAZAR lo que hay ahora en este celu.${conCuenta} ¿Continuar?`)) return;
     aplicarRespaldo(r);
     location.reload();
   };
