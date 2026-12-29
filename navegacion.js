@@ -3,6 +3,9 @@
 const INICIO = { d: 0, t: 'ludoteca' };   // d = cuántos pasos hay desde la ludoteca
 history.replaceState(INICIO, '');
 
+// Pantallas que se dibujan dentro de una pestaña: la ludoteca de un amigo y las partidas compartidas
+const DENTRO_DE_TAB = ['amigo', 'compartidas', 'nueva-compartida'];
+
 const estadoActual = () => history.state ?? INICIO;
 const empujar = (t, extra = {}) => history.pushState({ d: estadoActual().d + 1, t, ...extra }, '');
 const volver = () => estadoActual().d > 0 ? history.back() : irInicio();
@@ -19,7 +22,7 @@ function irInicio() {
 function irA(pantalla) {
   const e = estadoActual();
   if (pantalla === 'ludoteca') { e.d > 0 ? history.go(-e.d) : mostrarTab('ludoteca'); return; }
-  if (e.t === 'amigo') {   // estás viendo la ludoteca de un amigo: primero salís de ahí
+  if (DENTRO_DE_TAB.includes(e.t)) {   // estás en una pantalla abierta desde una pestaña: primero salís de ahí
     despuesDeVolver(() => irA(pantalla));
     history.go(-(e.d - 1));
     return;
@@ -38,6 +41,6 @@ window.addEventListener('popstate', e => {
   if (s.t === 'tab') { mostrarPantalla(null); mostrarTab(s.p); }
   else if (s.t === 'ficha' && fichaActual) abrirFicha(fichaActual.juego, fichaActual.externo);
   else if (s.t === 'ludoteca') irInicio();
-  else if (['amigo', 'reglas', 'ayuda'].includes(s.t)) { /* son pantallas hacia adelante: no se restauran */ }
+  else if ([...DENTRO_DE_TAB, 'reglas', 'ayuda'].includes(s.t)) { /* son pantallas hacia adelante: no se restauran */ }
   else { history.replaceState(INICIO, ''); irInicio(); }
 });

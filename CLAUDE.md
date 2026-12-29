@@ -45,6 +45,7 @@ En el orden en que se cargan los scripts:
 | `cuenta.js` | Cliente de Supabase (`nube`), crear cuenta e iniciar sesión |
 | `sync.js` | Sincronización con la nube y cierre de sesión |
 | `amistades.js` | Amigos con cuenta: código, links `?amigo=CODIGO`, solicitudes y ver ludotecas |
+| `compartidas.js` | Partidas compartidas: crear una y ver la lista. Viven solo en la nube; las etapas que faltan están en `PARTIDAS-COMPARTIDAS.md` |
 | `estadisticas.js` | Pestaña Historial: filtros, cifras, victorias, detalle y borrado de partidas |
 
 Fuera de los scripts de la página:
@@ -130,5 +131,6 @@ El SQL (tablas, funciones y permisos) se administra en Supabase. La copia está 
 - Tablas: `ajustes`, `partidas` y `profiles` (`nombre`, `codigo`). El perfil lo crea un trigger al registrarse el usuario.
 - `amistades`: la app no puede leerla ni escribirla directamente, solo con las funciones.
 - Funciones: `mis_amistades`, `buscar_por_codigo`, `enviar_solicitud`, `responder_solicitud`, `quitar_amistad` y `ludoteca_de`.
+- Partidas compartidas (`supabase/partidas-compartidas.sql`): por ahora, solo las funciones `crear_partida_compartida` y `mis_partidas_compartidas`.
 
 Como la clave de la app es pública, la privacidad depende de los permisos por fila (RLS) de Supabase. `profiles` se consulta sin filtrar por usuario, porque RLS devuelve solo el perfil propio. Las funciones son `security definer` (se saltean RLS): cada una tiene que controlar `auth.uid()` por su cuenta. Si un cambio necesita tocar la base, pasame el SQL para que lo ejecute en Supabase.

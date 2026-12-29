@@ -99,3 +99,4 @@ textarea{font:inherit;width:100%;background:#2a231e;color:inherit;border:2px sol
 .marcador p{margin:2px 0}
 .nota{width:84px;height:84px;flex:none;display:grid;place-items:center;background:#f0a53a;color:#1b1714;font:400 2rem 'Pirata One',serif;clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0 50%)}
 .desc{white-space:pre-line;line-height:1.45}
+.compartidas h2{font:400 1.6rem 'Pirata One',serif;color:#f0a53a;margin:24px 0 0}

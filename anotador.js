@@ -32,10 +32,7 @@ function inicio(zona) {
     <button class="activo">Empezar partida</button>`;
   form.querySelector('#elegir').replaceWith(plegableAmigos());
   const f = form.elements;
-  [...BASE, ...propios].sort((a, b) => a.localeCompare(b)).forEach(j => f.juego.add(new Option(j)));
-  // Límites según las reglas de cada juego
-  f.juego.onchange = () => f.limite.value = { 'Flip 7': 200, 'Catan': 10 }[f.juego.value] ?? '';
-  f.juego.onchange();
+  cargarJuegos(f);
   form.onsubmit = e => {
     e.preventDefault();
     const elegidos = [...form.querySelectorAll('input[name=amigo]:checked')].map(c => c.value);
@@ -46,7 +43,14 @@ function inicio(zona) {
     jugador = 0;
     cambiar();
   };
-  zona.append(form);
+  zona.append(form, seccionCompartidas());
+}
+
+// Llena la lista de juegos y propone el límite según las reglas de cada uno
+function cargarJuegos(f) {
+  [...BASE, ...propios].sort((a, b) => a.localeCompare(b)).forEach(j => f.juego.add(new Option(j)));
+  f.juego.onchange = () => f.limite.value = { 'Flip 7': 200, 'Catan': 10 }[f.juego.value] ?? '';
+  f.juego.onchange();
 }
 
 function enJuego(zona) {

@@ -59,7 +59,13 @@ function dibujarAmigos() {
 
 // ---- Plegable que se usa al empezar una partida ----
 function plegableAmigos() {
-  const opciones = [...new Set([yo, ...amigos, ...leer('gaia-amigos-cuenta', [])].filter(Boolean))];
+  const nombres = [...new Set([yo, ...amigos, ...leer('gaia-amigos-cuenta', [])].filter(Boolean))];
+  return plegableJugadores(nombres.map(n => ({ valor: n, nombre: n })),
+    nombres.length ? '' : 'Todavía no cargaste amigos. Sumalos en la pestaña Amigos o escribí invitados abajo.');
+}
+
+// opciones: [{ valor, nombre, marcado }]. También lo usan las partidas compartidas
+function plegableJugadores(opciones, nota) {
   const d = crear('details', '', 'elegir');
   const resumen = crear('summary');
   const contar = () => {
@@ -67,15 +73,14 @@ function plegableAmigos() {
     resumen.textContent = `Quiénes juegan hoy (${n})`;
   };
   d.append(resumen);
-  if (!opciones.length) {
-    d.append(crear('p', 'Todavía no cargaste amigos. Sumalos en la pestaña Amigos o escribí invitados abajo.'));
-  }
-  opciones.forEach(nombre => {
+  if (nota) d.append(crear('p', nota));
+  opciones.forEach(({ valor, nombre, marcado }) => {
     const label = crear('label');
     const caja = crear('input');
     caja.type = 'checkbox';
     caja.name = 'amigo';
-    caja.value = nombre;
+    caja.value = valor;
+    caja.checked = !!marcado;
     caja.onchange = contar;
     label.append(caja, crear('span', nombre));
     d.append(label);
