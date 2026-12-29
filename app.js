@@ -300,4 +300,11 @@ dibujar();
 $('#lista').before(estadoBGG);
 window.addEventListener('online', traerPendientes);
 traerPendientes();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+const VERSION_APP = 18;   // se muestra abajo de todo, para saber qué versión tenés
+$('footer').append(crear('p', 'Versión ' + VERSION_APP, 'aviso'));
+if ('serviceWorker' in navigator) {
+  const teniaControlador = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js');
+  // Si hay una versión nueva, se recarga una vez para usarla
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (teniaControlador) location.reload(); });
+}
