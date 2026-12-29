@@ -31,7 +31,7 @@ async function pedir(ruta) {
   for (let intento = 0; intento < 4; intento++) {
     const r = await fetch(API + ruta);
     if (r.status === 202) { await new Promise(ok => setTimeout(ok, 2000)); continue; }   // BGG pide esperar
-    if (!r.ok) throw new Error('el servidor respondió ' + r.status);
+    if (!r.ok) throw Object.assign(new Error('el servidor respondió ' + r.status), { estado: r.status });
     const xml = new DOMParser().parseFromString(await r.text(), 'text/xml');
     if (xml.querySelector('parsererror')) throw new Error('respuesta ilegible');
     return xml;
@@ -56,15 +56,13 @@ async function buscarBGG(texto, alternos = false) {
 
 const VERSION_DATOS = 2;   // sube cuando la ficha necesita datos nuevos: se vuelven a pedir una vez
 
-async function traerJuego(id) {
-  const item = (await pedir('/juego?id=' + id)).querySelector('item');
-  if (!item) throw new Error('BGG no devolvió datos de ese juego');
+function leerItem(item) {
   const v = s => item.querySelector(s)?.getAttribute('value');
   const numero = s => { const x = parseFloat(v(s)); return isNaN(x) || x === 0 ? null : x; };
   const rank = item.querySelector('statistics ratings ranks rank[name=boardgame]')?.getAttribute('value');
   const html = item.querySelector('description')?.textContent ?? '';
   return {
-    v: VERSION_DATOS, id,
+    v: VERSION_DATOS, id: item.getAttribute('id'),
     nombre: item.querySelector('name[type=primary]')?.getAttribute('value'),
     img: item.querySelector('thumbnail')?.textContent.trim() ?? '',
     foto: item.querySelector('image')?.textContent.trim() ?? '',
@@ -74,6 +72,25 @@ async function traerJuego(id) {
     nota: numero('statistics ratings average'), votos: numero('statistics ratings usersrated'),
     peso: numero('statistics ratings averageweight'), rank: /^\d+$/.test(rank ?? '') ? Number(rank) : null,
   };
+}
+
+async function traerJuego(id) {
+  const item = (await pedir('/juego?id=' + id)).querySelector('item');
+  if (!item) throw new Error('BGG no devolvió datos de ese juego');
+  return leerItem(item);
+}
+
+// Hasta 20 juegos en un solo pedido, para no saturar a BGG
+async function traerJuegos(ids) {
+  if (ids.length === 1) return [await traerJuego(ids[0])];
+  try {
+    return [...(await pedir('/juego?ids=' + ids.join(','))).querySelectorAll('item')].map(leerItem);
+  } catch (e) {
+    if (e.estado !== 400) throw e;
+    const lista = [];   // Worker viejo, que no acepta varios: se pide de a uno, despacio
+    for (const id of ids) { lista.push(await traerJuego(id)); await esperar(PAUSA_BGG); }
+    return lista;
+  }
 }
 
 function aviso(texto) { $('#bgg').replaceChildren(crear('p', texto, 'aviso')); }
@@ -106,27 +123,56 @@ async function agregarBGG(r) {
 }
 
 // ---- Carga automática de datos: se hace sola, de a un juego, en segundo plano ----
-const PAUSA_BGG = 2000;   // BGG pide no hacer muchos pedidos juntos
+const PAUSA_BGG = 3000;   // BGG pide no hacer muchos pedidos juntos
 const estadoBGG = crear('p', '', 'aviso');
 let sinBGG = leer('gaia-sin-bgg', []);   // juegos que BGG no encontró con ese nombre exacto
 let cargandoBGG = false;
 let fallaBGG = false;
+let esperaBGG = 60000;   // si BGG pide ir más despacio, se espera y se duplica cada vez
+let reintentoBGG = null;
+const esperar = ms => new Promise(ok => setTimeout(ok, ms));
+
+// Números de BGG de los juegos que vienen cargados, para no tener que buscarlos.
+// Se verifica que el nombre coincida antes de aceptarlos.
+const PISTAS = { 'Catan': 13, 'Carcassonne': 822, 'Ticket to Ride': 9209, 'Dixit': 39856, 'Azul': 230802, 'Splendor': 148228,
+  '7 Wonders': 68448, 'Pandemic': 30549, 'Uno': 2223, 'Exploding Kittens': 172225, 'Código Secreto': 178900 };
+const ALIAS = { 'Código Secreto': ['codenames'] };
+const nombreCoincide = (juego, nombre) => [juego.toLowerCase(), ...(ALIAS[juego] ?? [])].includes((nombre ?? '').toLowerCase());
 
 async function traerPendientes() {
   if (cargandoBGG || !navigator.onLine) return;
+  clearTimeout(reintentoBGG);
   const pendientes = [...BASE, ...propios].filter(j => (!datos[j] || datos[j].v !== VERSION_DATOS) && !sinBGG.includes(j));
   if (!pendientes.length) { estadoBGG.replaceChildren(); return; }
   cargandoBGG = true;
   fallaBGG = false;
   let hechos = 0;
+  const avance = () => { estadoBGG.textContent = `Trayendo datos de BGG… (${Math.min(hechos + 1, pendientes.length)} de ${pendientes.length})`; };
   try {
-    for (const juego of pendientes) {
-      estadoBGG.textContent = `Trayendo datos de BGG… (${hechos + 1} de ${pendientes.length})`;
-      let id = datos[juego]?.id;   // si ya lo conocemos, no hace falta buscarlo
-      if (!id) {
-        const lista = await buscarBGG(juego, true);
-        id = lista.filter(r => r.nombre.toLowerCase() === juego.toLowerCase()).sort((a, b) => a.id - b.id)[0]?.id;
+    avance();
+    const aBuscar = [];   // los que no tienen número conocido
+    const conId = [];
+    pendientes.forEach(j => { const id = datos[j]?.id ?? PISTAS[j]; id ? conId.push([j, String(id)]) : aBuscar.push(j); });
+
+    // 1) Los que ya tienen número: hasta 20 por pedido
+    for (let i = 0; i < conId.length; i += 20) {
+      const lote = conId.slice(i, i + 20);
+      const items = await traerJuegos(lote.map(([, id]) => id));
+      for (const [juego, id] of lote) {
+        const item = items.find(x => x.id === id);
+        if (item && (datos[juego]?.id || nombreCoincide(juego, item.nombre))) datos[juego] = item;
+        else aBuscar.push(juego);   // el número no era el correcto: se busca por nombre
+        hechos++;
       }
+      guardar('gaia-datos', datos);
+      dibujar();
+      avance();
+      await esperar(PAUSA_BGG);
+    }
+    // 2) Los demás: se buscan por nombre, de a uno
+    for (const juego of aBuscar) {
+      const lista = await buscarBGG(juego, true);
+      const id = lista.filter(r => r.nombre.toLowerCase() === juego.toLowerCase()).sort((a, b) => a.id - b.id)[0]?.id;
       if (id) {
         datos[juego] = await traerJuego(id);
         guardar('gaia-datos', datos);
@@ -135,15 +181,24 @@ async function traerPendientes() {
         guardar('gaia-sin-bgg', sinBGG);
       }
       hechos++;
-      dibujar();   // la tarjeta se completa apenas llegan sus datos
-      await new Promise(ok => setTimeout(ok, PAUSA_BGG));
+      dibujar();
+      avance();
+      await esperar(PAUSA_BGG);
     }
     estadoBGG.replaceChildren();
+    esperaBGG = 60000;
   } catch (e) {
     fallaBGG = true;
-    estadoBGG.replaceChildren(
-      crear('span', `No se pudo traer los datos de BGG (${e.message ?? e}). `),
-      crear('button', 'Reintentar', 'chico', () => { estadoBGG.replaceChildren(); traerPendientes(); }));
+    if (e.estado === 429 || e.estado === 503) {
+      // BGG pidió ir más despacio: se espera y se reintenta sola, sin insistir
+      estadoBGG.textContent = `BGG pidió ir más despacio. Se reintenta solo en ${Math.max(1, Math.round(esperaBGG / 60000))} min.`;
+      reintentoBGG = setTimeout(traerPendientes, esperaBGG);
+      esperaBGG = Math.min(esperaBGG * 2, 600000);
+    } else {
+      estadoBGG.replaceChildren(
+        crear('span', `No se pudo traer los datos de BGG (${e.message ?? e}). `),
+        crear('button', 'Reintentar', 'chico', () => { estadoBGG.replaceChildren(); traerPendientes(); }));
+    }
     dibujar();
   } finally {
     cargandoBGG = false;
