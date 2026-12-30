@@ -2,7 +2,8 @@
 // Los puntos se guardan con la misma forma que en el anotador ({ j, r, n }), así sirven total(), ganadores() y tablaRondas().
 const MAX_PUNTO = 100000;       // el mismo límite que controla la base
 const FILAS_POR_PEDIDO = 1000;  // Supabase devuelve como mucho 1000 filas por vez
-let tableroAbierto = null;      // { alVolver, cerrar } del tablero que está en pantalla
+const PAUSA_REINTENTO = 5000;   // cada cuánto se prueba de nuevo si no hay internet
+let tableroAbierto = null;      // { alVolver, sinConexion, cerrar } del tablero que está en pantalla
 
 // p: { id, juego, anfitrion_nombre }, como viene en la lista
 function abrirTablero(p) {
@@ -13,10 +14,12 @@ function abrirTablero(p) {
     jugadores: [], cuentas: [],   // nombre y cuenta (null = invitado) de cada jugador, en orden
     puntos: [],                   // { id, j, r, n, por, creado, pendiente }
     borrados: new Set(),          // id de puntos deshechos: no vuelven aunque llegue una lectura vieja
+    dudosos: [],                  // puntos que no se sabe si llegaron: se revisan al volver internet
     deshaciendo: new Set(),       // id de puntos que se están deshaciendo
+    sinRed: false,                // sin internet no se carga nada: tampoco se guardan puntos pendientes
     elegido: 0, lectura: Promise.resolve(), proxima: null,
   };
-  let falloLectura = false, vivo = false, conexion = null, copiaPedida = false;
+  let falloLectura = false, vivo = false, conexion = null, copiaPedida = false, reintento = null;
   const caja = pantallaCompartida(p.juego);
   const aviso = crear('p', 'Cargando la partida…', 'aviso');
   aviso.setAttribute('role', 'status');
@@ -25,6 +28,9 @@ function abrirTablero(p) {
   const controles = controlesPuntos(n => cargarPunto(t, n, pintar, avisar));
   const deAnfitrion = botonesAnfitrion();
   deAnfitrion.hidden = true;
+  const sinInternet = crear('p', 'Sin internet. Vas a poder cargar puntos cuando vuelva la conexión.', 'sin-internet');
+  sinInternet.setAttribute('role', 'alert');
+  sinInternet.hidden = true;
   controles.hidden = true;
   const actualizar = crear('button', 'Actualizar', 'ancho', async () => {
     actualizar.disabled = true;
@@ -33,12 +39,18 @@ function abrirTablero(p) {
     actualizar.disabled = false;
   });
   caja.className = 'tablero';
-  caja.append(marcador, controles, aviso, deAnfitrion, actualizar, detalle, movimientos);
+  caja.append(marcador, sinInternet, controles, aviso, deAnfitrion, actualizar, detalle, movimientos);
 
   // La rueda y el campo no se vuelven a dibujar: así no se pierde lo que se está por cargar
   function pintar() {
     controles.hidden = t.estado !== 'en_curso';
     deAnfitrion.hidden = t.estado !== 'en_curso' || !soyAnfitrion(t);
+    sinInternet.hidden = t.estado !== 'en_curso' || !t.sinRed;
+    [controles, deAnfitrion].forEach(z => {
+      z.inert = t.sinRed;   // no se pueden tocar ni alcanzar con el teclado
+      z.classList.toggle('apagado', t.sinRed);
+    });
+    vigilarConexion();
     pintarMarcador(t, marcador, pintar);
     if (t.estado === 'terminada' && !copiaPedida) { copiaPedida = true; sincronizar(); }   // la pasa al Historial
     pintarDetalle(t, detalle);
@@ -91,20 +103,30 @@ function abrirTablero(p) {
     return zona;
   }
 
+  // Sin internet se prueba cada tanto: el celu no siempre avisa cuando vuelve la conexión
+  function vigilarConexion() {
+    if (!t.sinRed || reintento || tableroAbierto !== este) return;
+    reintento = setTimeout(() => { reintento = null; releer(); }, PAUSA_REINTENTO);
+  }
+
   // Las lecturas automáticas no muestran errores pasajeros
   async function releer(manual) {
     const antes = { ...t };
     const error = await leerTablero(t);
     if (error) {
-      if (manual || !t.jugadores.length || error.message === 'no_existe') {
+      if (t.sinRed && t.estado === 'en_curso') { if (manual) aviso.textContent = ''; }   // ya está el cartel de sin internet
+      else if (manual || !t.jugadores.length || error.message === 'no_existe') {
         aviso.textContent = errorTablero(error);
         falloLectura = true;
       }
     } else {
       if (manual || falloLectura) aviso.textContent = '';
       falloLectura = false;
+      const dudas = resolverDudosos(t);
+      if (dudas) aviso.textContent = dudas;
       contarNovedades(antes);
     }
+    vigilarConexion();
     if (t.jugadores.length) pintar();
   }
 
@@ -133,7 +155,13 @@ function abrirTablero(p) {
 
   const este = tableroAbierto = {
     alVolver: () => { if (!vivo) conectar(); releer(); },
-    cerrar: () => conexion?.(),
+    sinConexion: () => {
+      vivo = false;
+      t.sinRed = true;
+      vigilarConexion();
+      if (t.jugadores.length) pintar();
+    },
+    cerrar: () => { clearTimeout(reintento); conexion?.(); },
   };
   actualizar.onclick();
   conectar();
@@ -151,12 +179,15 @@ function errorTablero(e) {
   return errorCompartida(e);
 }
 
+const esFallaDeRed = e => !navigator.onLine || /fetch|network|load failed/i.test(e.message ?? String(e));
+
 // ---- Leer ----
 // Las lecturas van de a una, en orden, para que una respuesta vieja no pise a una nueva.
 // Devuelve el error, o null si salió bien.
 function leerTablero(t) {
   if (t.proxima) return t.proxima;   // ya hay una esperando su turno: sirve la misma
-  t.proxima = t.lectura.then(() => { t.proxima = null; return leerTableroAhora(t); }).then(() => null, e => {
+  t.proxima = t.lectura.then(() => { t.proxima = null; return leerTableroAhora(t); }).then(() => { t.sinRed = false; return null; }, e => {
+    if (esFallaDeRed(e)) t.sinRed = true;
     if (e.message === 'no_existe') t.estado = 'cancelada';
     return e;
   });
@@ -164,6 +195,7 @@ function leerTablero(t) {
 }
 
 async function leerTableroAhora(t) {
+  if (!navigator.onLine) throw new Error('network: sin conexión');   // si no, sin internet podría parecer que se cerró la sesión
   // Lo que se confirme mientras se lee puede no venir en la respuesta: no hay que perderlo
   const confirmados = new Set(t.puntos.filter(x => !x.pendiente).map(x => x.id));
   const { data: { session } } = await nube.auth.getSession();
@@ -258,6 +290,7 @@ function aplicarCambio(t, { tabla, tipo, fila }) {
 if (nube) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tableroAbierto?.alVolver(); });
   window.addEventListener('online', () => tableroAbierto?.alVolver());
+  window.addEventListener('offline', () => tableroAbierto?.sinConexion());
 }
 
 // ---- Cargar ----
@@ -265,6 +298,7 @@ if (nube) {
 // Devuelve false si el número no sirve, para no borrarlo del campo.
 function cargarPunto(t, n, pintar, avisar) {
   if (!n || t.estado !== 'en_curso') return;
+  if (t.sinRed) return false;   // pasa si se corta mientras girás la rueda
   if (Math.abs(n) > MAX_PUNTO) { avisar(`Se pueden cargar hasta ${MAX_PUNTO} puntos por vez.`); return false; }
   const punto = { id: crypto.randomUUID(), j: t.elegido, r: t.ronda, n, por: t.yo, creado: new Date().toISOString(), pendiente: true };
   t.puntos.push(punto);
@@ -279,7 +313,7 @@ function puedeDeshacer(t, x) {
 }
 
 async function deshacerPunto(t, x, pintar, avisar) {
-  if (t.deshaciendo.has(x.id)) return;
+  if (t.sinRed || t.deshaciendo.has(x.id)) return;
   t.deshaciendo.add(x.id);
   avisar('');
   pintar();
@@ -340,9 +374,19 @@ async function confirmarPunto(t, punto, avisar) {
   // Si se cortó internet justo al responder, el punto pudo haber llegado igual
   if (!error && t.puntos.some(x => x.id === punto.id)) return;
   if (error?.message === 'no_existe') avisar(errorTablero(error));
-  else if (error) avisar(`No pudimos confirmar ${texto}. Cuando tengas internet, tocá Actualizar y fijate si está antes de cargarlo de nuevo.`);
+  else if (error) {
+    t.dudosos.push(punto);
+    avisar(`No pudimos confirmar ${texto}. Cuando vuelva internet te decimos si se guardó.`);
+  }
   else if (t.estado !== 'en_curso') avisar(`La partida ya terminó: no se guardó ${texto}.`);
   else avisar(`No se guardó ${texto}. ${errorTablero(falla)}`);
+}
+
+// Después de una lectura completa ya se sabe si los puntos dudosos llegaron. Devuelve qué contar, o ''
+function resolverDudosos(t) {
+  return t.dudosos.splice(0).map(x => t.puntos.some(y => y.id === x.id)
+    ? `${textoPunto(t, x)} sí se guardó.`
+    : `${textoPunto(t, x)} no se guardó: cargalo de nuevo.`).join(' ');
 }
 
 // ---- Dibujar ----
@@ -415,7 +459,7 @@ function filasMovimientos(t, alDeshacer) {
     if (puedeDeshacer(t, x)) {
       const enCamino = t.deshaciendo.has(x.id);
       const boton = crear('button', enCamino ? 'Deshaciendo…' : 'Deshacer', 'chico', () => alDeshacer(x));
-      boton.disabled = enCamino;
+      boton.disabled = enCamino || t.sinRed;
       boton.setAttribute('aria-label', `Deshacer ${textoPunto(t, x)}`);
       linea.append(boton);
     }

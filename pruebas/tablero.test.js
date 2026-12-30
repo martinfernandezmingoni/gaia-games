@@ -65,18 +65,21 @@ async function abrir(nube) {
     nube, crypto: globalThis.crypto, console,
     errorCompartida: e => e.message,
     rpc: async (funcion, args) => nube.alLlamar(funcion, args),
+    navigator: { onLine: true },
     document: { addEventListener() {} }, window: { addEventListener() {} },
   });
   vm.runInContext(fs.readFileSync(path.join(APP, 'tablero.js'), 'utf8'), ctx);
-  const t = { id: 'p1', anfitrionNombre: 'Marta', puntos: [], jugadores: [], cuentas: [], elegido: 0, ronda: 1, estado: null, borrados: new Set(), deshaciendo: new Set(), lectura: Promise.resolve(), proxima: null };
+  const t = { id: 'p1', anfitrionNombre: 'Marta', puntos: [], jugadores: [], cuentas: [], elegido: 0, ronda: 1, estado: null, borrados: new Set(), deshaciendo: new Set(), dudosos: [], lectura: Promise.resolve(), proxima: null };
   const avisos = [];
   const app = {
     t, avisos,
+    conInternet: si => { ctx.navigator.onLine = si; },
     leer: () => ctx.leerTablero(t),
     aplicar: (tipo, tabla, fila) => ctx.aplicarCambio(t, { tipo, tabla, fila }),
     escuchar: f => ctx.escucharTablero('p1', f),
     puede: x => ctx.puedeDeshacer(t, x),
     deshacer: x => ctx.deshacerPunto(t, x, () => {}, a => avisos.push(a)),
+    dudas: () => ctx.resolverDudosos(t),
     accion: f => ctx.accionAnfitrion(t, f),
     quien: uid => ctx.quienCargo(t, uid),
     // Carga un punto y espera a que se resuelva (la primera vez dibuja al instante; la segunda, al confirmar)
@@ -337,5 +340,57 @@ test('anfitrión: si se corta la respuesta, mira si se hizo antes de avisar', as
     sinRed.alLlamar = () => { sinRed.sinRed = true; throw SIN_RED; };
     assert.match(await otra.accion(funcion), /No pudimos confirmar/);
     assert.equal(otra.t.estado, 'en_curso');
+  }
+});
+
+test('sin internet: no deja cargar ni deshacer, y no guarda nada pendiente', async () => {
+  const nube = nubeSimulada();
+  nube.agregar(fila('a', 4));
+  const app = await abrir(nube);
+  app.conInternet(false);
+  assert.notEqual(await app.leer(), null);
+  assert.equal(app.t.sinRed, true);
+  assert.equal(app.cargar(5).r, false, 'el número queda en el campo');
+  await app.deshacer(app.t.puntos[0]);
+  assert.deepEqual(valores(app), [4]);
+  assert.deepEqual(nube.puntos.map(f => f.id), ['a']);
+  // Al volver, se puede cargar de nuevo
+  app.conInternet(true);
+  assert.equal(await app.leer(), null);
+  assert.equal(app.t.sinRed, false);
+  await app.cargar(5).listo;
+  assert.deepEqual(valores(app), [4, 5]);
+});
+
+test('sin internet: se da cuenta aunque el celu diga que está conectado', async () => {
+  const nube = nubeSimulada();
+  const app = await abrir(nube);
+  nube.alInsertar = () => { nube.sinRed = true; return SIN_RED; };
+  await app.cargar(5).listo;
+  assert.equal(app.t.sinRed, true);
+  nube.sinRed = false;
+  await app.leer();
+  assert.equal(app.t.sinRed, false);
+});
+
+test('un error que no es de internet no bloquea la carga', async () => {
+  const nube = nubeSimulada();
+  const app = await abrir(nube);
+  nube.alInsertar = () => ({ message: 'rechazado' });
+  await app.cargar(5).listo;
+  assert.equal(app.t.sinRed, false);
+});
+
+test('sin internet: al volver dice si el punto dudoso se guardó o no', async () => {
+  for (const [llego, texto] of [[true, '+5 a Ana sí se guardó.'], [false, '+5 a Ana no se guardó: cargalo de nuevo.']]) {
+    const nube = nubeSimulada();
+    const app = await abrir(nube);
+    nube.alInsertar = f => { if (llego) nube.agregar(f); nube.sinRed = true; return SIN_RED; };
+    await app.cargar(5).listo;
+    nube.sinRed = false;
+    await app.leer();
+    assert.equal(app.dudas(), texto);
+    assert.equal(app.dudas(), '', 'se cuenta una sola vez');
+    assert.deepEqual(valores(app), llego ? [5] : []);
   }
 });
