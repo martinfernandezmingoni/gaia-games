@@ -3,6 +3,7 @@ let yo = leer('gaia-yo', '');           // mi nombre
 
 // ---- Navegación entre las tres pantallas ----
 function mostrarTab(pantalla) {
+  if (typeof cerrarTablero === 'function') cerrarTablero();   // tablero.js: deja de escuchar la partida
   $('main').hidden = pantalla !== 'ludoteca';
   $('#anotador').hidden = pantalla !== 'partida';
   $('#amigos').hidden = pantalla !== 'amigos';

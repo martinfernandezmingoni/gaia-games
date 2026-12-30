@@ -14,9 +14,20 @@ function nubeSimulada() {
     partidas_compartidas: [{ id: 'p1', anfitrion: 'u9', estado: 'en_curso', ronda: 2, gana: 'mas', limite: null }],
     participantes: [{ partida: 'p1', user_id: 'u1', nombre: 'Ana' }, { partida: 'p1', user_id: null, nombre: 'Leo' }],
     puntos: [],
-    alInsertar: null, alLeerPuntos: null, sinRed: false,
+    alInsertar: null, alLeerPuntos: null, sinRed: false, canales: [],
   };
   n.auth = { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) };
+  n.realtime = { setAuth: async () => {} };
+  n.channel = nombre => {
+    const c = { nombre, escuchas: [], on: (tipo, filtro, fn) => { c.escuchas.push({ tipo, filtro, fn }); return c; }, subscribe: fn => { c.estado = fn; return c; } };
+    n.canales.push(c);
+    return c;
+  };
+  n.removeChannel = c => { c.cerrado = true; };
+  // Manda un aviso como Supabase: el DELETE trae solo el id
+  n.avisar = (event, table, fila) => n.canales.filter(c => !c.cerrado).forEach(c => c.escuchas
+    .filter(x => x.filtro.event === event && x.filtro.table === table)
+    .forEach(x => x.fn(event === 'DELETE' ? { old: { id: fila.id }, new: {} } : { old: {}, new: fila })));
   n.agregar = f => n.puntos.push({ creado: '2026-01-01T00:00:00Z', cargado_por: 'u1', ...f });
   n.from = tabla => {
     let desde = 0, hasta = 999;   // Supabase corta en 1000 filas
@@ -45,13 +56,16 @@ async function abrir(nube) {
   const ctx = vm.createContext({
     nube, crypto: globalThis.crypto, console,
     errorCompartida: e => e.message,
+    document: { addEventListener() {} }, window: { addEventListener() {} },
   });
   vm.runInContext(fs.readFileSync(path.join(APP, 'tablero.js'), 'utf8'), ctx);
-  const t = { id: 'p1', anfitrionNombre: 'Marta', puntos: [], jugadores: [], cuentas: [], elegido: 0, lectura: Promise.resolve() };
+  const t = { id: 'p1', anfitrionNombre: 'Marta', puntos: [], jugadores: [], cuentas: [], elegido: 0, ronda: 1, estado: null, borrados: new Set(), lectura: Promise.resolve(), proxima: null };
   const avisos = [];
   const app = {
     t, avisos,
     leer: () => ctx.leerTablero(t),
+    aplicar: (tipo, tabla, fila) => ctx.aplicarCambio(t, { tipo, tabla, fila }),
+    escuchar: f => ctx.escucharTablero('p1', f),
     quien: uid => ctx.quienCargo(t, uid),
     // Carga un punto y espera a que se resuelva (la primera vez dibuja al instante; la segunda, al confirmar)
     cargar: n => {
@@ -152,4 +166,79 @@ test('dice quién cargó cada punto, también si el anfitrión no juega', async 
   assert.equal(app.quien('u1'), 'Ana');
   assert.equal(app.quien('u9'), 'Marta');
   assert.equal(app.quien(null), 'alguien que ya no tiene cuenta');
+});
+
+const fila = (id, n, extra) => ({ id, partida: 'p1', jugador: 1, ronda: 2, n, cargado_por: 'u9', creado: '2026-01-01T00:00:00Z', ...extra });
+
+test('tiempo real: un punto ajeno aparece una sola vez y se puede deshacer', async () => {
+  const app = await abrir(nubeSimulada());
+  app.aplicar('INSERT', 'puntos', fila('a', 4));
+  app.aplicar('INSERT', 'puntos', fila('a', 4));
+  assert.deepEqual(valores(app), [4]);
+  app.aplicar('DELETE', 'puntos', { id: 'de-otra-partida' });
+  assert.deepEqual(valores(app), [4]);
+  app.aplicar('DELETE', 'puntos', { id: 'a' });
+  assert.deepEqual(valores(app), []);
+});
+
+test('tiempo real: el aviso del punto propio antes de la confirmación no lo duplica', async () => {
+  const nube = nubeSimulada();
+  const app = await abrir(nube);
+  // Llega el aviso y después se corta la respuesta: ya se sabe que está guardado
+  nube.alInsertar = f => { app.aplicar('INSERT', 'puntos', fila(f.id, 5)); nube.sinRed = true; return SIN_RED; };
+  await app.cargar(5).listo;
+  assert.deepEqual(valores(app), [5]);
+  assert.equal(app.t.puntos[0].pendiente, false);
+  assert.equal(app.avisos.at(-1), '');
+});
+
+test('tiempo real: una lectura vieja no revive un punto deshecho ni pierde uno nuevo', async () => {
+  const nube = nubeSimulada();
+  nube.agregar(fila('viejo', 1));
+  const app = await abrir(nube);
+  nube.alLeerPuntos = async () => {
+    app.aplicar('DELETE', 'puntos', { id: 'viejo' });
+    app.aplicar('INSERT', 'puntos', fila('nuevo', 7));
+  };
+  await app.leer();
+  assert.deepEqual(valores(app), [7]);
+});
+
+test('tiempo real: la ronda y el estado no retroceden', async () => {
+  const app = await abrir(nubeSimulada());
+  app.aplicar('UPDATE', 'partidas_compartidas', { id: 'p1', ronda: 3, estado: 'en_curso' });
+  await app.leer();   // la nube simulada todavía responde ronda 2
+  assert.equal(app.t.ronda, 3);
+  app.aplicar('UPDATE', 'partidas_compartidas', { id: 'p1', ronda: 3, estado: 'terminada' });
+  await app.leer();
+  assert.equal(app.t.estado, 'terminada');
+});
+
+test('tiempo real: solo se cancela con el aviso de esta partida', async () => {
+  const app = await abrir(nubeSimulada());
+  app.aplicar('DELETE', 'partidas_compartidas', { id: 'p2' });
+  assert.equal(app.t.estado, 'en_curso');
+  app.aplicar('DELETE', 'partidas_compartidas', { id: 'p1' });
+  assert.equal(app.t.estado, 'cancelada');
+});
+
+test('tiempo real: escucha con filtro y al cerrar no avisa más', async () => {
+  const nube = nubeSimulada();
+  const app = await abrir(nube);
+  const visto = [];
+  const cortar = app.escuchar({ cambio: e => visto.push(e.tipo), conectado: () => visto.push('si'), desconectado: () => visto.push('no') });
+  await new Promise(setImmediate);
+  const canal = nube.canales[0];
+  assert.deepEqual(canal.escuchas.filter(x => x.filtro.filter).map(x => x.filtro.filter), ['partida=eq.p1', 'id=eq.p1']);
+  canal.estado('SUBSCRIBED');
+  nube.avisar('INSERT', 'puntos', fila('a', 1));
+  canal.estado('CHANNEL_ERROR');
+  cortar();
+  canal.estado('CLOSED');
+  assert.deepEqual(visto, ['si', 'INSERT', 'no']);
+  assert.equal(canal.cerrado, true);
+  // Si se cierra antes de terminar de conectarse, no queda un canal abierto
+  app.escuchar({ cambio() {}, conectado() {}, desconectado() {} })();
+  await new Promise(setImmediate);
+  assert.equal(nube.canales.length, 1);
 });
