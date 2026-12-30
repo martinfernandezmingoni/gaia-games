@@ -100,3 +100,7 @@ textarea{font:inherit;width:100%;background:#2a231e;color:inherit;border:2px sol
 .nota{width:84px;height:84px;flex:none;display:grid;place-items:center;background:#f0a53a;color:#1b1714;font:400 2rem 'Pirata One',serif;clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0 50%)}
 .desc{white-space:pre-line;line-height:1.45}
 .compartidas h2{font:400 1.6rem 'Pirata One',serif;color:#f0a53a;margin:24px 0 0}
+.movimiento{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;padding:8px 0;border-bottom:1px solid #3d332b}
+.movimiento.pendiente{opacity:.6}
+.tablero h3{font:400 1.5rem 'Pirata One',serif;color:#f0a53a;margin:18px 0 6px}
+.tablero .tarjeta-partida{margin-top:12px}

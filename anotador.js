@@ -63,19 +63,7 @@ function enJuego(zona) {
       () => { jugador = i; anotador(); }));
   });
 
-  const rueda = crear('div', '0', 'rueda');
-  rueda.setAttribute('aria-label', 'Rueda de puntos: girá a la derecha para sumar, a la izquierda para restar');
-  girar(rueda);
-
-  const fila = crear('div', '', 'fila');
-  const numero = crear('input');
-  numero.type = 'number';
-  numero.min = 1;
-  numero.placeholder = 'Puntos';
-  const valor = () => Math.abs(Math.round(Number(numero.value)));
-  fila.append(crear('button', 'Restar', '', () => sumar(-valor())), numero, crear('button', 'Sumar', '', () => sumar(valor())));
-
-  zona.append(rueda, fila,
+  zona.append(controlesPuntos(sumar),
     crear('button', 'Deshacer último', 'ancho', () => { partida.puntos.pop(); cambiar(); }),
     crear('button', 'Siguiente ronda', 'ancho', () => { partida.ronda++; jugador = 0; cambiar(); }),
     crear('button', 'Terminar y guardar', 'ancho activo', terminar),
@@ -84,8 +72,31 @@ function enJuego(zona) {
     }));
 }
 
+// La rueda y el campo Sumar/Restar. También los usa el tablero de las partidas compartidas.
+// alSumar(n) recibe los puntos; si devuelve false, el número queda en el campo para corregirlo.
+function controlesPuntos(alSumar) {
+  const rueda = crear('div', '0', 'rueda');
+  rueda.setAttribute('aria-label', 'Rueda de puntos: girá a la derecha para sumar, a la izquierda para restar');
+  girar(rueda, alSumar);
+
+  const fila = crear('div', '', 'fila');
+  const numero = crear('input');
+  numero.type = 'number';
+  numero.min = 1;
+  numero.placeholder = 'Puntos';
+  numero.setAttribute('aria-label', 'Puntos');
+  const anotar = signo => {
+    if (alSumar(signo * Math.abs(Math.round(Number(numero.value)))) !== false) numero.value = '';
+  };
+  fila.append(crear('button', 'Restar', '', () => anotar(-1)), numero, crear('button', 'Sumar', '', () => anotar(1)));
+
+  const caja = crear('div');
+  caja.append(rueda, fila);
+  return caja;
+}
+
 // Cada 15 grados de giro es 1 punto. Se anota al soltar.
-function girar(rueda) {
+function girar(rueda, alSoltar) {
   let anterior = null, giro = 0;
   const angulo = e => {
     const c = rueda.getBoundingClientRect();
@@ -101,8 +112,13 @@ function girar(rueda) {
     rueda.textContent = n > 0 ? `+${n}` : n;
     rueda.style.setProperty('--giro', `${giro}deg`);
   };
-  rueda.onpointerup = () => { anterior = null; sumar(Math.round(giro / 15)); };
-  rueda.onpointercancel = () => { anterior = null; anotador(); };
+  const soltar = () => { anterior = null; rueda.textContent = '0'; rueda.style.removeProperty('--giro'); };
+  rueda.onpointerup = () => {
+    if (anterior === null) return;
+    soltar();
+    alSoltar(Math.round(giro / 15));
+  };
+  rueda.onpointercancel = soltar;
 }
 
 function terminar() {

@@ -300,7 +300,7 @@ dibujar();
 $('#lista').before(estadoBGG);
 window.addEventListener('online', traerPendientes);
 traerPendientes();
-const VERSION_APP = 20;   // se muestra abajo de todo, para saber qué versión tenés
+const VERSION_APP = 21;   // se muestra abajo de todo, para saber qué versión tenés
 $('footer').append(crear('p', 'Versión ' + VERSION_APP, 'aviso'));
 if ('serviceWorker' in navigator) {
   const teniaControlador = !!navigator.serviceWorker.controller;

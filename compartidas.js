@@ -1,5 +1,5 @@
 // Partidas compartidas: se juegan entre varios celus, con cuenta e internet.
-// Viven solo en la nube (supabase/partidas-compartidas.sql). Por ahora: crearlas y ver la lista.
+// Viven solo en la nube (supabase/partidas-compartidas.sql). Acá se crean y se listan; el tablero está en tablero.js.
 const MAX_JUGADORES = 12;   // el mismo límite que controla la base
 
 // Botones al pie de la pestaña Partida. Solo aparecen con la sesión iniciada
@@ -126,6 +126,11 @@ function tarjetaCompartida(p) {
   const rondas = p.estado === 'en_curso' ? `Ronda ${p.ronda}` : `${p.ronda} ${p.ronda === 1 ? 'ronda' : 'rondas'}`;
   t.append(crear('strong', p.juego),
     crear('p', `${rondas} · ${new Date(p.creada).toLocaleDateString('es-AR')}`),
-    crear('p', p.soy_anfitrion ? 'Sos el anfitrión' : `Anfitrión: ${p.anfitrion_nombre}`));
+    crear('p', p.soy_anfitrion ? 'Sos el anfitrión' : `Anfitrión: ${p.anfitrion_nombre}`),
+    crear('button', p.estado === 'en_curso' ? 'Abrir tablero' : 'Ver resultado', 'activo ancho', () => {
+      const datosPartida = { id: p.id, juego: p.juego, anfitrion_nombre: p.anfitrion_nombre };
+      empujar('tablero', { p: datosPartida });
+      abrirTablero(datosPartida);
+    }));
   return t;
 }

@@ -108,6 +108,26 @@ function dibujarHistorial() {
   zona.append(crear('h2', 'Resumen'), caja, crear('h2', 'Victorias'), victorias, crear('h2', 'Partidas'), contenedor, pie);
 }
 
+// Puntos de cada jugador ronda por ronda. También la usa el tablero de las partidas compartidas
+function tablaRondas(p, rondas = Math.max(1, ...p.puntos.map(x => x.r))) {
+  const tabla = crear('table');
+  const cabecera = tabla.insertRow();
+  cabecera.append(crear('th', 'Ronda'), ...p.jugadores.map(n => crear('th', n)));
+  for (let r = 1; r <= rondas; r++) {
+    const f = tabla.insertRow();
+    f.append(crear('td', String(r)));
+    p.jugadores.forEach((_, i) => {
+      const e = p.puntos.filter(x => x.j === i && x.r === r);
+      f.append(crear('td', e.length ? String(e.reduce((s, x) => s + x.n, 0)) : '–'));
+    });
+  }
+  const totales = tabla.insertRow();
+  totales.append(crear('th', 'Total'), ...p.jugadores.map((_, i) => crear('th', String(total(p, i)))));
+  const envoltorio = crear('div', '', 'tabla');
+  envoltorio.append(tabla);
+  return envoltorio;
+}
+
 // Una partida en una sola línea; al tocarla se despliega el detalle
 function filaPartida(p) {
   const gan = ganadores(p);
@@ -124,25 +144,8 @@ function filaPartida(p) {
     fila.append(linea);
   });
 
-  // Detalle por ronda
-  const rondas = Math.max(1, ...p.puntos.map(x => x.r));
-  const tabla = crear('table');
-  const cabecera = tabla.insertRow();
-  cabecera.append(crear('th', 'Ronda'), ...p.jugadores.map(n => crear('th', n)));
-  for (let r = 1; r <= rondas; r++) {
-    const f = tabla.insertRow();
-    f.append(crear('td', String(r)));
-    p.jugadores.forEach((_, i) => {
-      const e = p.puntos.filter(x => x.j === i && x.r === r);
-      f.append(crear('td', e.length ? String(e.reduce((s, x) => s + x.n, 0)) : '–'));
-    });
-  }
-  const total_ = tabla.insertRow();
-  total_.append(crear('th', 'Total'), ...t.map(x => crear('th', String(x))));
-  const envoltorio = crear('div', '', 'tabla');
-  envoltorio.append(tabla);
   const detalle = crear('details');
-  detalle.append(crear('summary', 'Ver por ronda'), envoltorio);
+  detalle.append(crear('summary', 'Ver por ronda'), tablaRondas(p));
 
   fila.append(detalle, crear('button', 'Borrar partida', 'chico', () => {
     if (!confirm('¿Borrar esta partida del historial?')) return;
