@@ -40,7 +40,7 @@ function abrirFicha(juego, externo) {
     zona.append(chips);
   } else {
     zona.append(sinBGG.includes(juego)
-      ? crear('button', 'Buscar este juego en BGG', 'ancho', () => { despuesDeVolver(() => elegirBGG(juego)); volver(); })
+      ? crear('button', 'Buscar este juego en BGG', 'ancho', () => { despuesDeVolver(() => elegirBGG(juego)); irA('ludoteca'); })
       : crear('p', 'Todavía no hay datos de BGG para este juego.', 'aviso'));
   }
 

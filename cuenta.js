@@ -54,7 +54,7 @@ async function vistaConectado(cuerpo, usuario) {
 // alEntrar: qué hacer cuando ya inició sesión. "previo" conserva el correo y un aviso al cambiar de formulario.
 // Los name y autocomplete, y que la contraseña viaje en un campo "password", son lo que
 // necesita el navegador para ofrecer guardarla y completarla. La app no la guarda.
-function vistaEntrar(cuerpo, alEntrar = dibujarPerfil, previo = {}) {
+function vistaEntrar(cuerpo, alEntrar = dibujarMisDatos, previo = {}) {
   const crearCuenta = modoCuenta === 'crear';
   const form = crear('form', '', 'columna');
   form.method = 'post';   // si fallara el script, que la contraseña nunca termine en la dirección

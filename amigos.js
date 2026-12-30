@@ -1,18 +1,18 @@
 let amigos = leer('gaia-amigos', []);   // ["Ana", "Leo"]
 let yo = leer('gaia-yo', '');           // mi nombre
 
-// ---- Navegación entre pestañas. Amigos e Historial son pantallas de Perfil ----
+// ---- Navegación entre pestañas y las pantallas de Perfil (EN_PERFIL, en navegacion.js) ----
 function mostrarTab(pantalla) {
   if (typeof cerrarTablero === 'function') cerrarTablero();   // tablero.js: deja de escuchar la partida
   $('main').hidden = pantalla !== 'ludoteca';
   $('#anotador').hidden = pantalla !== 'partida';
-  $('#perfil').hidden = pantalla !== 'perfil';
-  $('#amigos').hidden = pantalla !== 'amigos';
-  $('#historial').hidden = pantalla !== 'historial';
+  ['perfil', ...EN_PERFIL].forEach(p => { $('#' + p).hidden = pantalla !== p; });
   const tab = EN_PERFIL.includes(pantalla) ? 'perfil' : pantalla;
   document.querySelectorAll('.barra button').forEach(b => b.classList.toggle('activo', b.dataset.pantalla === tab));
   if (pantalla === 'partida') anotador();
   if (pantalla === 'perfil') dibujarPerfil();
+  if (pantalla === 'mis-datos') dibujarMisDatos();
+  if (pantalla === 'mi-ludoteca') dibujarMiLudoteca();
   if (pantalla === 'amigos') dibujarAmigos();
   if (pantalla === 'historial') dibujarHistorial();
 }
@@ -21,7 +21,7 @@ document.querySelectorAll('.barra button').forEach(b => b.onclick = () => irA(b.
 // ---- Pantalla de amigos ----
 function dibujarAmigos() {
   const zona = $('#amigos');
-  zona.replaceChildren(crear('button', 'Volver', 'ancho activo', volver), seccionAmistades());
+  zona.replaceChildren(...cabeceraPerfil('Mis amigos'), seccionAmistades());
 
   const form = crear('form');
   const nuevo = crear('input');
@@ -59,7 +59,7 @@ function dibujarAmigos() {
 function plegableAmigos() {
   const nombres = [...new Set([yo, ...amigos, ...leer('gaia-amigos-cuenta', [])].filter(Boolean))];
   return plegableJugadores(nombres.map(n => ({ valor: n, nombre: n })),
-    nombres.length ? '' : 'Todavía no cargaste amigos. Sumalos en Perfil → Amigos o escribí invitados abajo.');
+    nombres.length ? '' : 'Todavía no cargaste amigos. Sumalos en Perfil → Mis amigos o escribí invitados abajo.');
 }
 
 // opciones: [{ valor, nombre, marcado }]. También lo usan las partidas compartidas

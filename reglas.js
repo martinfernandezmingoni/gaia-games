@@ -135,6 +135,7 @@ function mostrarPantalla(id) {
   $('#reglas').hidden = id !== '#reglas';
   $('#ficha').hidden = id !== '#ficha';
   $('main').hidden = id !== null;
+  if (id) $('#mi-ludoteca').hidden = true;   // la ficha también se abre desde ahí; al volver la muestra mostrarTab
   $('.barra').hidden = id !== null;
   window.scrollTo(0, 0);
 }

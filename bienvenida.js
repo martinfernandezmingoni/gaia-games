@@ -25,7 +25,7 @@ function opcionesBienvenida() {
       sessionStorage.setItem('gaia-invitado', '1');   // para no volver a preguntar si la app se recarga sola
       cerrarBienvenida();
     }),
-    crear('p', 'Como invitado, tus datos quedan solo en este celu. Podés crear la cuenta después, desde la pestaña Perfil.', 'aviso'));
+    crear('p', 'Como invitado, tus datos quedan solo en este celu. Podés crear la cuenta después, desde Perfil → Mis datos.', 'aviso'));
   window.scrollTo(0, 0);
 }
 

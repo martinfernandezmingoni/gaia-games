@@ -4,7 +4,7 @@ const INICIO = { d: 0, t: 'ludoteca' };   // d = cuántos pasos hay desde la lud
 history.replaceState(INICIO, '');
 
 // Pantallas que se abren desde Perfil. Con irA se llega desde cualquier lado y "atrás" vuelve a Perfil
-const EN_PERFIL = ['historial', 'amigos'];
+const EN_PERFIL = ['mis-datos', 'mi-ludoteca', 'historial', 'amigos'];
 // Pantallas que se dibujan dentro de una pestaña: las de Perfil, la ludoteca de un amigo y las partidas compartidas
 const DENTRO_DE_TAB = ['en-perfil', 'amigo', 'compartidas', 'nueva-compartida', 'tablero'];
 
@@ -20,7 +20,7 @@ function irInicio() {
   dibujar();
 }
 
-// Va a una pestaña (ludoteca, partida, perfil) o a una pantalla de Perfil (historial, amigos)
+// Va a una pestaña (ludoteca, partida, perfil) o a una pantalla de Perfil (EN_PERFIL)
 function irA(pantalla) {
   const e = estadoActual();
   if (pantalla === 'ludoteca') { e.d > 0 ? history.go(-e.d) : mostrarTab('ludoteca'); return; }

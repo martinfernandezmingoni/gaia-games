@@ -132,7 +132,7 @@ function abrirTablero(p) {
 
   function contarNovedades(antes) {
     if (antes.estado !== 'en_curso') return;
-    if (t.estado === 'terminada') aviso.textContent = t.cuentas.includes(t.yo) ? 'La partida terminó y se guarda en tu Historial.' : 'La partida terminó.';
+    if (t.estado === 'terminada') aviso.textContent = t.cuentas.includes(t.yo) ? 'La partida terminó y se guarda en Mis partidas.' : 'La partida terminó.';
     else if (t.estado === 'cancelada') aviso.textContent = errorTablero(new Error('no_existe'));
     else if (t.ronda > antes.ronda) aviso.textContent = `Empezó la ronda ${t.ronda}.`;
   }

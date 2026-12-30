@@ -56,10 +56,10 @@ En el orden en que se cargan los scripts:
 | `anotador.js` | Pestaña Partida: crear partida, rueda de puntos, rondas, terminar y guardar en el historial |
 | `reglas.js` | Fichas de reglas (`REGLAS`), notas y video por juego, y `mostrarPantalla` (reglas/ficha a pantalla completa) |
 | `ayuda.js` | Hojas de ayuda memoria en imagen (`AYUDAS`, archivos en `ayudas/`) |
-| `navegacion.js` | Botón "atrás" del celular con la History API: `irA`, `irAFicha`, `irAReglas`, `empujar`, `volver`. Las pestañas son Ludoteca, Partida y Perfil; Historial y Amigos (`EN_PERFIL`) se apilan sobre Perfil |
+| `navegacion.js` | Botón "atrás" del celular con la History API: `irA`, `irAFicha`, `irAReglas`, `empujar`, `volver`. Las pestañas son Ludoteca, Partida y Perfil; las secciones de Perfil (`EN_PERFIL`) se apilan sobre ella |
 | `ficha.js` | Detalle de un juego, compartirlo y abrir links `?juego=ID` |
-| `amigos.js` | `mostrarTab`, pantalla Amigos (dentro de Perfil), amigos sin cuenta y selector de jugadores |
-| `perfil.js` | Pestaña Perfil: cuenta, mi nombre, respaldo, entrada a Historial y Amigos, y aviso de solicitudes pendientes |
+| `amigos.js` | `mostrarTab`, pantalla Mis amigos (dentro de Perfil), amigos sin cuenta y selector de jugadores |
+| `perfil.js` | Pestaña Perfil: entrada a Mis datos, Mi ludoteca, Mis partidas (`historial`) y Mis amigos (`amigos`), y aviso de solicitudes pendientes. Dibuja Mis datos (cuenta, mi nombre, respaldo) y Mi ludoteca (juegos marcados, por Lo tengo o Lo quiero) |
 | `respaldo.js` | Exportar y restaurar los datos en un archivo JSON |
 | `vendor/supabase.js` | Librería de Supabase, minificada. No editar a mano |
 | `cuenta.js` | Cliente de Supabase (`nube`), crear cuenta e iniciar sesión |
@@ -67,7 +67,7 @@ En el orden en que se cargan los scripts:
 | `amistades.js` | Amigos con cuenta: código, links `?amigo=CODIGO`, solicitudes y ver ludotecas |
 | `compartidas.js` | Partidas compartidas: crear una, ver la lista y copiar las terminadas al historial. Mientras se juegan viven solo en la nube. El diseño y sus etapas, ya completas, están en `PARTIDAS-COMPARTIDAS.md` |
 | `tablero.js` | Tablero de una partida compartida: totales, carga de puntos (se ven enseguida y después se confirman), quién cargó cada uno, deshacer, botones del anfitrión y tiempo real. Usa `controlesPuntos` y `total` de `anotador.js`, y `ganadores` y `tablaRondas` de `estadisticas.js` |
-| `estadisticas.js` | Pantalla Historial (dentro de Perfil): filtros, cifras, victorias, detalle y borrado de partidas |
+| `estadisticas.js` | Pantalla Mis partidas (`#historial`, dentro de Perfil): filtros, cifras, victorias, detalle y borrado de partidas |
 
 Fuera de los scripts de la página:
 

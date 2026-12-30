@@ -169,6 +169,7 @@ function refrescarPantalla() {
   dibujar();
   traerPendientes();
   if (!$('#perfil').hidden) dibujarPerfil();
+  if (!$('#mis-datos').hidden) dibujarMisDatos();
   if (!$('#amigos').hidden && estadoActual().t !== 'amigo') dibujarAmigos();
   if (!$('#historial').hidden) dibujarHistorial();
 }

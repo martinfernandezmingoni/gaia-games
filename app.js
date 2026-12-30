@@ -271,6 +271,7 @@ function dibujar() {
   if (!juegos.length) {
     $('#lista').append(crear('li', 'No hay juegos acá todavía. Probá en «Todos» o buscalo en BGG.', 'vacio'));
   }
+  if (!$('#mi-ludoteca').hidden) dibujarMiLudoteca();   // perfil.js
 }
 
 $('#buscar').oninput = dibujar;
@@ -300,7 +301,7 @@ dibujar();
 $('#lista').before(estadoBGG);
 window.addEventListener('online', traerPendientes);
 traerPendientes();
-const VERSION_APP = 28;   // se muestra abajo de todo, para saber qué versión tenés
+const VERSION_APP = 29;   // se muestra abajo de todo, para saber qué versión tenés
 $('footer').append(crear('p', 'Versión ' + VERSION_APP, 'aviso'));
 if ('serviceWorker' in navigator) {
   const teniaControlador = !!navigator.serviceWorker.controller;

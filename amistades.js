@@ -21,7 +21,7 @@ function seccionAmistades() {
   if (!nube) return caja;
   nube.auth.getSession().then(({ data }) => {
     if (data.session) dibujarAmistades(caja);
-    else caja.append(crear('h2', 'Amigos con cuenta'), crear('p', 'Iniciá sesión en tu Perfil para agregar amigos con cuenta y ver sus ludotecas.'));
+    else caja.append(crear('h2', 'Amigos con cuenta'), crear('p', 'Iniciá sesión en Perfil → Mis datos para agregar amigos con cuenta y ver sus ludotecas.'));
   });
   return caja;
 }

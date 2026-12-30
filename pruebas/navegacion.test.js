@@ -36,8 +36,8 @@ function abrirApp() {
   return app;
 }
 
-test('de Historial y de Amigos se vuelve a Perfil, después a la ludoteca y después se sale', () => {
-  for (const pantalla of ['historial', 'amigos']) {
+test('de cada sección de Perfil se vuelve a Perfil, después a la ludoteca y después se sale', () => {
+  for (const pantalla of ['mis-datos', 'mi-ludoteca', 'historial', 'amigos']) {
     const app = abrirApp();
     app.irA('perfil');
     app.irA(pantalla);
@@ -65,6 +65,19 @@ test('de la ludoteca de un amigo se vuelve a Amigos', () => {
   app.irA('amigos');   // así llega el link ?amigo=
   app.abrir('amigo');
   assert.deepEqual([app.atras(), app.atras(), app.atras(), app.atras()], ['amigos', 'perfil', 'ludoteca', 'salió']);
+});
+
+test('de la ficha de un juego se vuelve a Mi ludoteca, y a la Ludoteca se puede ir directo', () => {
+  const app = abrirApp();
+  app.irA('perfil');
+  app.irA('mi-ludoteca');
+  app.abrir('ficha');
+  assert.deepEqual([app.atras(), app.atras()], ['mi-ludoteca', 'perfil']);
+  app.irA('mi-ludoteca');
+  app.abrir('ficha');
+  app.irA('ludoteca');   // "Buscar este juego en BGG"
+  assert.equal(app.pantalla, 'ludoteca');
+  assert.equal(app.atras(), 'salió');
 });
 
 test('las pestañas funcionan desde cualquier pantalla interna', () => {

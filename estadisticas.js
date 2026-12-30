@@ -21,7 +21,7 @@ function selector(etiqueta, todos, opciones, valor, alCambiar) {
 
 function dibujarHistorial() {
   const zona = $('#historial');
-  zona.replaceChildren(crear('button', 'Volver', 'ancho activo', volver), crear('h2', 'Historial'));
+  zona.replaceChildren(...cabeceraPerfil('Mis partidas'));
   if (!historial.length) {
     zona.append(crear('p', 'Todavía no hay partidas guardadas. Cuando termines una desde la pestaña Partida, va a aparecer acá.'));
     return;
@@ -148,7 +148,7 @@ function filaPartida(p) {
   detalle.append(crear('summary', 'Ver por ronda'), tablaRondas(p));
 
   fila.append(detalle, crear('button', 'Borrar partida', 'chico', () => {
-    if (!confirm('¿Borrar esta partida del historial?')) return;
+    if (!confirm('¿Borrar esta partida de Mis partidas?')) return;
     registrarBorrada(p.id);
     historial.splice(historial.indexOf(p), 1);
     guardar('gaia-historial', historial);
