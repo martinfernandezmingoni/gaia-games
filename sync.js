@@ -1,5 +1,5 @@
 // Sincronización con la nube. Primero se guarda todo en el celu; esto lo copia a tu cuenta.
-const CLAVES_AJUSTES = ['gaia-marcas', 'gaia-propios', 'gaia-amigos', 'gaia-notas', 'gaia-yo'];
+const CLAVES_AJUSTES = ['gaia-marcas', 'gaia-propios', 'gaia-amigos', 'gaia-notas', 'gaia-yo', 'gaia-copiadas'];
 const CLAVES_LOCALES = [...CLAVES_AJUSTES, 'gaia-historial', 'gaia-partida', 'gaia-borradas', 'gaia-base', 'gaia-sucio', 'gaia-dueno', 'gaia-ultima-sync', 'gaia-subidas', 'gaia-amigos-cuenta'];
 
 let estadoSync = localStorage.getItem('gaia-ultima-sync') ? 'Sincronizado' : 'Sin sincronizar todavía';
@@ -38,11 +38,12 @@ function fusionar(mio, remoto) {
     amigos: unir(mio.amigos, remoto.amigos),
     notas: { ...(remoto.notas ?? {}), ...mio.notas },
     yo: mio.yo || remoto.yo || '',
+    copiadas: unir(mio.copiadas, remoto.copiadas),
   };
 }
 
 function ajustesLocales() {
-  return { marcas: leer('gaia-marcas', {}), propios: leer('gaia-propios', []), amigos: leer('gaia-amigos', []), notas: leer('gaia-notas', {}), yo: leer('gaia-yo', '') };
+  return { marcas: leer('gaia-marcas', {}), propios: leer('gaia-propios', []), amigos: leer('gaia-amigos', []), notas: leer('gaia-notas', {}), yo: leer('gaia-yo', ''), copiadas: leer('gaia-copiadas', []) };
 }
 
 function aplicarAjustes(d) {
@@ -52,6 +53,8 @@ function aplicarAjustes(d) {
   localStorage.setItem('gaia-amigos', JSON.stringify(amigos));
   localStorage.setItem('gaia-notas', JSON.stringify(notas));
   localStorage.setItem('gaia-yo', JSON.stringify(yo));
+  // Solo se suman, nunca se sacan: un celu con una versión vieja puede subir los ajustes sin esta lista
+  localStorage.setItem('gaia-copiadas', JSON.stringify(unir(leer('gaia-copiadas', []), d.copiadas)));
 }
 
 // Devuelve true si cambió algo en este celu
@@ -60,7 +63,7 @@ async function sincAjustes(uid) {
   if (error) throw error;
   const base = localStorage.getItem('gaia-base');
   const mio = ajustesLocales();
-  const hayDatos = mio.yo || mio.propios.length || mio.amigos.length || Object.keys(mio.marcas).length || Object.keys(mio.notas).length;
+  const hayDatos = mio.yo || mio.propios.length || mio.amigos.length || mio.copiadas.length || Object.keys(mio.marcas).length || Object.keys(mio.notas).length;
   const sucio = localStorage.getItem('gaia-sucio') === '1' || (!base && !!hayDatos);
 
   let resultado = mio, subir = false, cambio = false;
@@ -182,12 +185,20 @@ async function sincronizar() {
   sincronizando = true;
   ponerEstado('Sincronizando…');
   try {
-    const a = await sincAjustes(uid);
+    let a = await sincAjustes(uid);
+    // Va después de los ajustes, que traen cuáles ya se copiaron desde otro celu
+    const compartidas = typeof copiarCompartidas === 'function' ? await copiarCompartidas(uid) : { copio: false, listas: [] };
     const b = await sincPartidas(uid);
+    // Se anotan recién cuando la copia está en la nube: si algo falla antes, se reintenta
+    if (compartidas.listas.length) {
+      localStorage.setItem('gaia-copiadas', JSON.stringify(unir(leer('gaia-copiadas', []), compartidas.listas)));
+      localStorage.setItem('gaia-sucio', '1');
+      a = await sincAjustes(uid) || a;
+    }
     localStorage.setItem('gaia-dueno', uid);
     localStorage.setItem('gaia-ultima-sync', new Date().toISOString());
     ponerEstado('Sincronizado a las ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }));
-    if (a || b) refrescarPantalla();
+    if (a || b || compartidas.copio) refrescarPantalla();
     return localStorage.getItem('gaia-sucio') !== '1';
   } catch (e) {
     ponerEstado('No se pudo sincronizar: ' + (e.message ?? e));

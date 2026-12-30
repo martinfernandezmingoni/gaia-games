@@ -16,7 +16,7 @@ function abrirTablero(p) {
     deshaciendo: new Set(),       // id de puntos que se están deshaciendo
     elegido: 0, lectura: Promise.resolve(), proxima: null,
   };
-  let falloLectura = false, vivo = false, conexion = null;
+  let falloLectura = false, vivo = false, conexion = null, copiaPedida = false;
   const caja = pantallaCompartida(p.juego);
   const aviso = crear('p', 'Cargando la partida…', 'aviso');
   aviso.setAttribute('role', 'status');
@@ -32,15 +32,15 @@ function abrirTablero(p) {
     await releer(true);
     actualizar.disabled = false;
   });
-  const enVivo = crear('p', '', 'en-vivo');
   caja.className = 'tablero';
-  caja.append(enVivo, marcador, controles, aviso, deAnfitrion, actualizar, detalle, movimientos);
+  caja.append(marcador, controles, aviso, deAnfitrion, actualizar, detalle, movimientos);
 
   // La rueda y el campo no se vuelven a dibujar: así no se pierde lo que se está por cargar
   function pintar() {
     controles.hidden = t.estado !== 'en_curso';
     deAnfitrion.hidden = t.estado !== 'en_curso' || !soyAnfitrion(t);
     pintarMarcador(t, marcador, pintar);
+    if (t.estado === 'terminada' && !copiaPedida) { copiaPedida = true; sincronizar(); }   // la pasa al Historial
     pintarDetalle(t, detalle);
     pintarMovimientos(t, movimientos, x => {
       // Se pregunta porque la lista se mueve sola cuando cargan los demás, y es fácil tocar otro
@@ -91,7 +91,7 @@ function abrirTablero(p) {
     return zona;
   }
 
-  // Las lecturas automáticas no muestran errores pasajeros: para eso está el cartel "en vivo"
+  // Las lecturas automáticas no muestran errores pasajeros
   async function releer(manual) {
     const antes = { ...t };
     const error = await leerTablero(t);
@@ -110,14 +110,14 @@ function abrirTablero(p) {
 
   function contarNovedades(antes) {
     if (antes.estado !== 'en_curso') return;
-    if (t.estado === 'terminada') aviso.textContent = 'La partida terminó.';
+    if (t.estado === 'terminada') aviso.textContent = t.cuentas.includes(t.yo) ? 'La partida terminó y se guarda en tu Historial.' : 'La partida terminó.';
     else if (t.estado === 'cancelada') aviso.textContent = errorTablero(new Error('no_existe'));
     else if (t.ronda > antes.ronda) aviso.textContent = `Empezó la ronda ${t.ronda}.`;
   }
 
   function conectar() {
     conexion?.();
-    ponerVivo(false);
+    vivo = false;
     conexion = escucharTablero(t.id, {
       cambio: e => {
         const antes = { ...t };
@@ -126,13 +126,9 @@ function abrirTablero(p) {
         if (t.jugadores.length) pintar();
       },
       // Al conectarse (o reconectarse) se lee todo: el tiempo real no manda lo que pasó antes
-      conectado: () => { ponerVivo(true); releer(); },
-      desconectado: () => ponerVivo(false),
+      conectado: () => { vivo = true; releer(); },
+      desconectado: () => { vivo = false; },
     });
-  }
-  function ponerVivo(si) {
-    vivo = si;
-    enVivo.textContent = si ? '● En vivo' : '○ Conectando… Mientras tanto, tocá Actualizar para ver lo que cargan los demás.';
   }
 
   const este = tableroAbierto = {

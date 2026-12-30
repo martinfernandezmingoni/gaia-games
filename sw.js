@@ -1,5 +1,5 @@
 // Permite usar la app sin internet. Primero busca en la red y, si no hay, usa la copia guardada.
-const CACHE = 'gaia-v24';
+const CACHE = 'gaia-v25';
 const ARCHIVOS = ['./','index.html','estilos.css','app.js','anotador.js','reglas.js','ayuda.js','ficha.js','navegacion.js','amigos.js','respaldo.js','vendor/supabase.js','cuenta.js','sync.js','amistades.js','compartidas.js','tablero.js','estadisticas.js','ayudas/flip-7.jpg','manifest.json','icon-192.png','icon-512.png'];
 // La versión nueva se activa enseguida, sin esperar a que cierres la app
 self.addEventListener('install', e => {

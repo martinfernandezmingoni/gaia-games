@@ -10,8 +10,8 @@ const vm = require('node:vm');
 const APP = process.env.GAIA_APP ?? path.join(__dirname, '..');
 const copiar = x => JSON.parse(JSON.stringify(x));
 
-function nubeSimulada() {
-  const n = { ajustes: null, partidas: new Map(), ajenas: new Set(), reloj: 0, durante: {} };
+function nubeSimulada(uid = 'u1') {
+  const n = { compartidas: { partidas_compartidas: [], participantes: [], puntos: [] }, ajustes: null, partidas: new Map(), ajenas: new Set(), reloj: 0, durante: {} };
   // Simula que el usuario toca algo mientras el pedido está en camino (una sola vez)
   const enCamino = async clave => {
     await null;
@@ -19,8 +19,19 @@ function nubeSimulada() {
     delete n.durante[clave];
     f?.();
   };
-  n.auth = { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) };
-  n.from = tabla => tabla === 'ajustes' ? {
+  n.auth = { getSession: async () => ({ data: { session: { user: { id: uid } } } }) };
+  // Las tablas de partidas compartidas: solo lectura, con filtros eq
+  const leerCompartidas = tabla => {
+    const filtros = [];
+    const c = {
+      select: () => c, order: () => c, range: () => c, eq: (k, v) => { filtros.push([k, v]); return c; },
+      then: (bien, mal) => Promise.resolve(n.fallaCompartidas
+        ? { data: null, error: { message: 'falla' } }
+        : { data: copiar(n.compartidas[tabla].filter(f => filtros.every(([k, v]) => f[k] === v))), error: null }).then(bien, mal),
+    };
+    return c;
+  };
+  n.from = tabla => n.compartidas[tabla] ? leerCompartidas(tabla) : tabla === 'ajustes' ? {
     select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: n.ajustes && copiar(n.ajustes), error: null }) }) }),
     upsert: fila => {
       const datos = copiar(fila.datos);
@@ -63,7 +74,7 @@ function nubeSimulada() {
 function abrirApp(nube, disco = new Map()) {
   const esperas = [];
   const ctx = vm.createContext({
-    nubeReal: nube, console, crypto: globalThis.crypto,
+    nubeReal: nube, console, crypto: globalThis.crypto, TextEncoder,
     localStorage: {
       getItem: k => disco.has(k) ? disco.get(k) : null,
       setItem: (k, v) => disco.set(k, String(v)),
@@ -84,7 +95,8 @@ function abrirApp(nube, disco = new Map()) {
     let marcas = leer('gaia-marcas', {}), propios = leer('gaia-propios', []), amigos = leer('gaia-amigos', []);
     let notas = leer('gaia-notas', {}), yo = leer('gaia-yo', ''), historial = leer('gaia-historial', []);
   `);
-  for (const archivo of ['respaldo.js', 'sync.js']) correr(fs.readFileSync(path.join(APP, archivo), 'utf8'));
+  correr('const total = (p, i) => p.puntos.filter(x => x.j === i).reduce((s, x) => s + x.n, 0);');
+  for (const archivo of ['respaldo.js', 'sync.js', 'compartidas.js', 'tablero.js', 'estadisticas.js']) correr(fs.readFileSync(path.join(APP, archivo), 'utf8'));
   correr('refrescarPantalla = () => {}; nube = nubeReal;');
   return {
     disco, esperas, correr,
@@ -239,6 +251,102 @@ test('Control: una partida borrada desde otro celu se sigue quitando de este', a
   await otro.sincronizar();
   otro.borrarPartida('a');
   await otro.sincronizar();
+  await celu.sincronizar();
+  assert.deepEqual(celu.partidas(), []);
+});
+
+// ---- Partidas compartidas que pasan al Historial ----
+const COMPARTIDA = {
+  partidas_compartidas: [
+    { id: 'c1', juego: 'Catan', gana: 'mas', limite: null, ronda: 2, estado: 'terminada', terminada: '2026-12-30T15:00:00Z' },
+    { id: 'c2', juego: 'Azul', gana: 'mas', limite: null, ronda: 1, estado: 'en_curso', terminada: null },
+  ],
+  participantes: ['c1', 'c2'].flatMap(partida => [
+    { partida, user_id: 'u1', nombre: 'Ana' }, { partida, user_id: 'u2', nombre: 'Beto' }, { partida, user_id: null, nombre: 'Leo' }]),
+  puntos: [
+    { id: 'x', partida: 'c1', jugador: 0, ronda: 1, n: 5, cargado_por: 'u2' },
+    { id: 'y', partida: 'c1', jugador: 2, ronda: 2, n: 9, cargado_por: 'u1' },
+  ],
+};
+const conCompartida = uid => Object.assign(nubeSimulada(uid), { compartidas: copiar(COMPARTIDA) });
+
+test('Compartidas: la terminada pasa al Historial y a la nube, con el formato de siempre', async () => {
+  const nube = conCompartida();
+  const celu = abrirApp(nube);
+  assert.equal(await celu.sincronizar(), true);
+  const [p, ...otras] = copiar(celu.correr('historial'));
+  assert.equal(otras.length, 0, 'la que sigue en curso no se copia');
+  const { id, fecha, ...resto } = p;
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.match(fecha, /30\/12\/2026/);
+  assert.deepEqual(resto, {
+    juego: 'Catan', jugadores: ['Ana', 'Beto', 'Leo'], gana: 'mas', limite: 0, ronda: 2,
+    puntos: [{ j: 0, r: 1, n: 5 }, { j: 2, r: 2, n: 9 }], creada: Date.parse('2026-12-30T15:00:00Z'), compartida: 'c1', ganador: 'Leo',
+  });
+  assert.deepEqual([...nube.partidas.keys()], [id]);
+  assert.deepEqual(nube.ajustes.datos.copiadas, ['c1']);
+  await celu.sincronizar();
+  assert.equal(celu.partidas().length, 1);
+});
+
+test('Compartidas: cada cuenta tiene su propio id, y es el mismo en todos sus celus', async () => {
+  const ana = conCompartida('u1'), beto = conCompartida('u2'), anaOtro = conCompartida('u1');
+  const celus = [ana, beto, anaOtro].map(n => abrirApp(n));
+  for (const c of celus) await c.sincronizar();
+  const [a, b, a2] = celus.map(c => c.partidas()[0]);
+  assert.notEqual(a, b);
+  assert.equal(a, a2);
+});
+
+test('Compartidas: con dos celus de la misma cuenta no se duplica', async () => {
+  const nube = conCompartida();
+  const uno = abrirApp(nube), dos = abrirApp(nube);
+  await Promise.all([uno.sincronizar(), dos.sincronizar()]);
+  await uno.sincronizar();
+  await dos.sincronizar();
+  assert.equal(nube.partidas.size, 1);
+  assert.equal(uno.partidas().length, 1);
+  assert.deepEqual(uno.partidas(), dos.partidas());
+});
+
+test('Compartidas: si la borro del Historial no reaparece, tampoco en otro celu', async () => {
+  const nube = conCompartida();
+  const celu = abrirApp(nube);
+  await celu.sincronizar();
+  celu.borrarPartida(celu.partidas()[0]);
+  await celu.sincronizar();
+  await celu.sincronizar();
+  const nuevo = abrirApp(nube);
+  await nuevo.sincronizar();
+  assert.deepEqual([celu.partidas(), nuevo.partidas(), nube.partidas.size], [[], [], 0]);
+});
+
+test('Compartidas: el anfitrión que no jugó no la recibe', async () => {
+  const celu = abrirApp(conCompartida('u9'));
+  await celu.sincronizar();
+  assert.deepEqual(celu.partidas(), []);
+});
+
+test('Compartidas: si fallan, lo demás se sincroniza igual y después se reintenta', async () => {
+  const nube = conCompartida();
+  nube.fallaCompartidas = true;
+  const celu = abrirApp(nube);
+  celu.terminarPartida('a');
+  assert.equal(await celu.sincronizar(), true);
+  assert.deepEqual([...nube.partidas.keys()], ['a']);
+  nube.fallaCompartidas = false;
+  await celu.sincronizar();
+  assert.equal(celu.partidas().length, 2);
+});
+
+test('Compartidas: un celu con versión vieja que sube ajustes sin la lista no hace que se pierda', async () => {
+  const nube = conCompartida();
+  const celu = abrirApp(nube);
+  await celu.sincronizar();
+  celu.borrarPartida(celu.partidas()[0]);
+  const { copiadas, ...viejos } = nube.ajustes.datos;
+  nube.ajustes = { datos: viejos, actualizado: 'viejo' };
+  await celu.sincronizar();
   await celu.sincronizar();
   assert.deepEqual(celu.partidas(), []);
 });

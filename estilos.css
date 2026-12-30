@@ -104,7 +104,6 @@ textarea{font:inherit;width:100%;background:#2a231e;color:inherit;border:2px sol
 .movimiento.pendiente{opacity:.6}
 .tablero h3{font:400 1.5rem 'Pirata One',serif;color:#f0a53a;margin:18px 0 6px}
 .tablero .tarjeta-partida{margin-top:12px}
-.en-vivo{font-size:.9rem;margin-top:4px}
 .movimiento{align-items:center}
 .movimiento small{flex:1;text-align:right}
 .movimiento .chico{margin:0}

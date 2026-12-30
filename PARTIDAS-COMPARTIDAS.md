@@ -25,7 +25,7 @@ Base de datos lista y probada: `supabase/partidas-compartidas.sql` (ejecutar una
 2. **Tablero en vivo.** Pantalla que carga participantes + puntos y calcula totales por jugador y ronda. Reusar la rueda y el campo Sumar/Restar del anotador. Mostrar quién cargó cada punto. Cada carga se ve de inmediato en el teléfono de quien la hace y luego se confirma.
 3. **Tiempo real.** Suscribirse a cambios de `puntos` (INSERT y DELETE) y de `partidas_compartidas` (UPDATE: ronda o estado) filtrando por la partida. Al volver a la app o recuperar internet, volver a leer todo (el tiempo real no recupera lo perdido).
 4. **Deshacer y anfitrión.** Lista de últimos movimientos con "deshacer" propio; el anfitrión ve ese botón en todos. Botones de pasar de ronda, terminar y cancelar solo para el anfitrión.
-5. **Al terminar.** Cuando el estado pasa a `terminada`, cada participante con cuenta guarda una copia en su historial local (mismo formato que hoy, con `id` = id de la partida compartida para no duplicar) y se sincroniza como cualquier partida. Los invitados sin cuenta no tienen historial propio.
+5. **Al terminar.** Cuando el estado pasa a `terminada`, cada participante con cuenta guarda una copia en su historial local (mismo formato que hoy; el `id` se calcula con el de la partida compartida y la cuenta, porque la tabla `partidas` no admite el mismo `id` en dos cuentas) y se sincroniza como cualquier partida. Los invitados sin cuenta no tienen historial propio.
 6. **Sin internet.** Mostrar un aviso claro y bloquear la carga; no guardar puntos pendientes.
 
 ## Cuidados

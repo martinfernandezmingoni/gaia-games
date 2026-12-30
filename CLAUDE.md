@@ -13,7 +13,7 @@ PWA para anotar partidas de juegos de mesa, con ludoteca conectada a BoardGameGe
 
 HTML, CSS y JavaScript puros: sin framework, sin npm, sin compilación. Para probarla, serví la carpeta en el puerto 5500 (por ejemplo, con Live Server): el Worker de BGG solo acepta `localhost:5500`, `127.0.0.1:5500` y `https://martinfernandezmingoni.github.io`.
 
-La sincronización tiene pruebas, que usan una nube simulada y no tocan datos reales. Correlas siempre que cambies `sync.js` o `respaldo.js`:
+La sincronización tiene pruebas, que usan una nube simulada y no tocan datos reales. Correlas siempre que cambies `sync.js`, `respaldo.js` o `compartidas.js`:
 
 ```
 node --test pruebas/sync.test.js
@@ -51,7 +51,7 @@ En el orden en que se cargan los scripts:
 | `cuenta.js` | Cliente de Supabase (`nube`), crear cuenta e iniciar sesión |
 | `sync.js` | Sincronización con la nube y cierre de sesión |
 | `amistades.js` | Amigos con cuenta: código, links `?amigo=CODIGO`, solicitudes y ver ludotecas |
-| `compartidas.js` | Partidas compartidas: crear una y ver la lista. Viven solo en la nube; las etapas que faltan están en `PARTIDAS-COMPARTIDAS.md` |
+| `compartidas.js` | Partidas compartidas: crear una, ver la lista y copiar las terminadas al historial. Mientras se juegan viven solo en la nube; las etapas que faltan están en `PARTIDAS-COMPARTIDAS.md` |
 | `tablero.js` | Tablero de una partida compartida: totales, carga de puntos (se ven enseguida y después se confirman), quién cargó cada uno, deshacer, botones del anfitrión y tiempo real. Usa `controlesPuntos` y `total` de `anotador.js`, y `ganadores` y `tablaRondas` de `estadisticas.js` |
 | `estadisticas.js` | Pestaña Historial: filtros, cifras, victorias, detalle y borrado de partidas |
 
@@ -75,6 +75,7 @@ BGG limita los pedidos: respetá la pausa `PAUSA_BGG`, los lotes de 20 y la espe
 | Clave | Contenido | ¿Va a la nube? |
 |---|---|---|
 | `gaia-marcas`, `gaia-propios`, `gaia-amigos`, `gaia-notas`, `gaia-yo` | Tengo/quiero, juegos agregados, amigos sin cuenta, notas, mi nombre | Sí, tabla `ajustes` |
+| `gaia-copiadas` | `id` de las partidas compartidas que ya pasaron al historial | Sí, tabla `ajustes` |
 | `gaia-historial` | Partidas terminadas | Sí, tabla `partidas` |
 | `gaia-partida` | Partida en curso | No |
 | `gaia-datos`, `gaia-sin-bgg` | Datos de BGG y juegos no encontrados | No, se vuelven a pedir |
@@ -94,7 +95,7 @@ Si agregás una clave con datos del usuario, revisá `TIPOS_RESPALDO` (`respaldo
 - Al abrir la app y al volver a ella (con un mínimo de 30 segundos entre intentos).
 - Al recuperar internet, al iniciar o cerrar sesión, y con "Sincronizar ahora".
 
-`sincronizar()` no hace nada si no hay sesión o conexión, o si los datos del celular son de otra cuenta (`gaia-dueno`). Si ya hay otra en curso, se repite 3 segundos después de que termine. Corre primero `sincAjustes` y después `sincPartidas`.
+`sincronizar()` no hace nada si no hay sesión o conexión, o si los datos del celular son de otra cuenta (`gaia-dueno`). Si ya hay otra en curso, se repite 3 segundos después de que termine. Corre primero `sincAjustes`, después `copiarCompartidas` y por último `sincPartidas`.
 
 ### Ajustes: una fila por usuario
 
@@ -126,6 +127,14 @@ Las partidas nuevas se suben salteando las que ya existen. Si un `id` es de otra
 `gaia-subidas` tiene que listar solo partidas que están de verdad en la nube: una anotada de más se borra del celular en la próxima sincronización. Por eso restaurar un respaldo la vacía. Al restaurar con cuenta, las partidas de la nube no se borran: se suman a las del respaldo.
 
 Dentro de `sync.js` se escribe con `localStorage.setItem` y no con `guardar()`, para no disparar otra sincronización.
+
+### Partidas compartidas terminadas
+
+`copiarCompartidas` (`compartidas.js`) agrega al historial las partidas compartidas terminadas donde jugó la cuenta. El anfitrión que no jugó no la recibe. Desde ahí son partidas comunes, con el campo `compartida` (el `id` de la original).
+
+- El `id` de la copia sale de la partida y la cuenta (`idDeCopia`), porque `partidas` no admite el mismo `id` en dos cuentas. Así es distinto para cada jugador e igual en todos sus celulares.
+- `gaia-copiadas` evita que una copia borrada reaparezca. Se anota recién cuando la copia ya está en la nube, y al fusionar o bajar ajustes solo se suma, nunca se saca. No va en el respaldo a propósito: restaurar uno viejo la achicaría y volverían las borradas.
+- Si falla, no frena el resto de la sincronización: se reintenta en la próxima.
 
 ### Cuentas
 
