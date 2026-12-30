@@ -168,7 +168,8 @@ async function sincPartidas(uid) {
 function refrescarPantalla() {
   dibujar();
   traerPendientes();
-  if (!$('#amigos').hidden) dibujarAmigos();
+  if (!$('#perfil').hidden) dibujarPerfil();
+  if (!$('#amigos').hidden && estadoActual().t !== 'amigo') dibujarAmigos();
   if (!$('#historial').hidden) dibujarHistorial();
 }
 

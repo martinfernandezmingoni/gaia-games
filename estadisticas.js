@@ -21,9 +21,9 @@ function selector(etiqueta, todos, opciones, valor, alCambiar) {
 
 function dibujarHistorial() {
   const zona = $('#historial');
-  zona.replaceChildren();
+  zona.replaceChildren(crear('button', 'Volver', 'ancho activo', volver), crear('h2', 'Historial'));
   if (!historial.length) {
-    zona.append(crear('h2', 'Historial'), crear('p', 'Todavía no hay partidas guardadas. Cuando termines una desde la pestaña Partida, va a aparecer acá.'));
+    zona.append(crear('p', 'Todavía no hay partidas guardadas. Cuando termines una desde la pestaña Partida, va a aparecer acá.'));
     return;
   }
 

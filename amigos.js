@@ -1,15 +1,18 @@
 let amigos = leer('gaia-amigos', []);   // ["Ana", "Leo"]
 let yo = leer('gaia-yo', '');           // mi nombre
 
-// ---- Navegación entre las tres pantallas ----
+// ---- Navegación entre pestañas. Amigos e Historial son pantallas de Perfil ----
 function mostrarTab(pantalla) {
   if (typeof cerrarTablero === 'function') cerrarTablero();   // tablero.js: deja de escuchar la partida
   $('main').hidden = pantalla !== 'ludoteca';
   $('#anotador').hidden = pantalla !== 'partida';
+  $('#perfil').hidden = pantalla !== 'perfil';
   $('#amigos').hidden = pantalla !== 'amigos';
   $('#historial').hidden = pantalla !== 'historial';
-  document.querySelectorAll('.barra button').forEach(b => b.classList.toggle('activo', b.dataset.pantalla === pantalla));
+  const tab = EN_PERFIL.includes(pantalla) ? 'perfil' : pantalla;
+  document.querySelectorAll('.barra button').forEach(b => b.classList.toggle('activo', b.dataset.pantalla === tab));
   if (pantalla === 'partida') anotador();
+  if (pantalla === 'perfil') dibujarPerfil();
   if (pantalla === 'amigos') dibujarAmigos();
   if (pantalla === 'historial') dibujarHistorial();
 }
@@ -18,12 +21,7 @@ document.querySelectorAll('.barra button').forEach(b => b.onclick = () => irA(b.
 // ---- Pantalla de amigos ----
 function dibujarAmigos() {
   const zona = $('#amigos');
-  zona.replaceChildren(seccionCuenta(), seccionAmistades(), crear('h2', 'Mi nombre'));
-
-  const mio = crear('input');
-  mio.placeholder = 'Tu nombre en las partidas';
-  mio.value = yo;
-  mio.oninput = () => { yo = mio.value.trim(); guardar('gaia-yo', yo); };
+  zona.replaceChildren(crear('button', 'Volver', 'ancho activo', volver), seccionAmistades());
 
   const form = crear('form');
   const nuevo = crear('input');
@@ -43,7 +41,7 @@ function dibujarAmigos() {
     $('#amigos form input').focus();
   };
 
-  zona.append(mio, crear('h2', 'Amigos sin cuenta'), form, aviso);
+  zona.append(crear('h2', 'Amigos sin cuenta'), form, aviso);
   if (!amigos.length) zona.append(crear('p', 'Todavía no cargaste amigos. Agregalos acá y después los elegís con un toque al empezar cada partida.'));
   amigos.forEach((nombre, i) => {
     const fila = crear('p', '', 'ficha resultado');
@@ -55,14 +53,13 @@ function dibujarAmigos() {
     }));
     zona.append(fila);
   });
-  zona.append(seccionRespaldo());
 }
 
 // ---- Plegable que se usa al empezar una partida ----
 function plegableAmigos() {
   const nombres = [...new Set([yo, ...amigos, ...leer('gaia-amigos-cuenta', [])].filter(Boolean))];
   return plegableJugadores(nombres.map(n => ({ valor: n, nombre: n })),
-    nombres.length ? '' : 'Todavía no cargaste amigos. Sumalos en la pestaña Amigos o escribí invitados abajo.');
+    nombres.length ? '' : 'Todavía no cargaste amigos. Sumalos en Perfil → Amigos o escribí invitados abajo.');
 }
 
 // opciones: [{ valor, nombre, marcado }]. También lo usan las partidas compartidas

@@ -31,6 +31,12 @@ Y la sesión, las suyas. Correlas si cambiás `cuenta.js` o `bienvenida.js`, o s
 node --test pruebas/cuenta.test.js
 ```
 
+Y el botón "atrás", si cambiás `navegacion.js`:
+
+```
+node --test pruebas/navegacion.test.js
+```
+
 Los `.js` son scripts clásicos, no módulos: comparten variables y funciones globales (`marcas`, `propios`, `historial`, `amigos`, `notas`, `nube`, `$`, `crear`, `leer`, `guardar`…). Por eso **importa el orden de los `<script>` en `index.html`** y no se pueden repetir nombres globales entre archivos.
 
 Al agregar un archivo a la app hay que sumarlo a `ARCHIVOS` en `sw.js` y, si es un script, también a `index.html`.
@@ -50,9 +56,10 @@ En el orden en que se cargan los scripts:
 | `anotador.js` | Pestaña Partida: crear partida, rueda de puntos, rondas, terminar y guardar en el historial |
 | `reglas.js` | Fichas de reglas (`REGLAS`), notas y video por juego, y `mostrarPantalla` (reglas/ficha a pantalla completa) |
 | `ayuda.js` | Hojas de ayuda memoria en imagen (`AYUDAS`, archivos en `ayudas/`) |
-| `navegacion.js` | Botón "atrás" del celular con la History API: `irA`, `irAFicha`, `irAReglas`, `empujar`, `volver` |
+| `navegacion.js` | Botón "atrás" del celular con la History API: `irA`, `irAFicha`, `irAReglas`, `empujar`, `volver`. Las pestañas son Ludoteca, Partida y Perfil; Historial y Amigos (`EN_PERFIL`) se apilan sobre Perfil |
 | `ficha.js` | Detalle de un juego, compartirlo y abrir links `?juego=ID` |
-| `amigos.js` | `mostrarTab`, pestaña Amigos, mi nombre, amigos sin cuenta y selector de jugadores |
+| `amigos.js` | `mostrarTab`, pantalla Amigos (dentro de Perfil), amigos sin cuenta y selector de jugadores |
+| `perfil.js` | Pestaña Perfil: cuenta, mi nombre, respaldo, entrada a Historial y Amigos, y aviso de solicitudes pendientes |
 | `respaldo.js` | Exportar y restaurar los datos en un archivo JSON |
 | `vendor/supabase.js` | Librería de Supabase, minificada. No editar a mano |
 | `cuenta.js` | Cliente de Supabase (`nube`), crear cuenta e iniciar sesión |
@@ -60,7 +67,7 @@ En el orden en que se cargan los scripts:
 | `amistades.js` | Amigos con cuenta: código, links `?amigo=CODIGO`, solicitudes y ver ludotecas |
 | `compartidas.js` | Partidas compartidas: crear una, ver la lista y copiar las terminadas al historial. Mientras se juegan viven solo en la nube. El diseño y sus etapas, ya completas, están en `PARTIDAS-COMPARTIDAS.md` |
 | `tablero.js` | Tablero de una partida compartida: totales, carga de puntos (se ven enseguida y después se confirman), quién cargó cada uno, deshacer, botones del anfitrión y tiempo real. Usa `controlesPuntos` y `total` de `anotador.js`, y `ganadores` y `tablaRondas` de `estadisticas.js` |
-| `estadisticas.js` | Pestaña Historial: filtros, cifras, victorias, detalle y borrado de partidas |
+| `estadisticas.js` | Pantalla Historial (dentro de Perfil): filtros, cifras, victorias, detalle y borrado de partidas |
 
 Fuera de los scripts de la página:
 
@@ -71,6 +78,7 @@ Fuera de los scripts de la página:
 - `pruebas/sync.test.js`: pruebas de sincronización y respaldo. No es parte de la app.
 - `pruebas/tablero.test.js`: pruebas del tablero de partidas compartidas. Tampoco es parte de la app.
 - `pruebas/cuenta.test.js`: pruebas de la sesión, con la librería real de Supabase y un servidor simulado. Tampoco es parte de la app.
+- `pruebas/navegacion.test.js`: pruebas del botón "atrás". Tampoco es parte de la app.
 - `supabase/estructura.sql`: copia comentada de la base (tablas, funciones, permisos y ajustes del panel). Cambiarla no cambia Supabase: hay que ejecutarla en el SQL Editor.
 - `supabase/exportar-esquema.sql`: consulta de solo lectura que muestra cómo está la base de verdad. Sirve para comparar; su resultado no se guarda.
 

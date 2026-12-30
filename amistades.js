@@ -21,7 +21,7 @@ function seccionAmistades() {
   if (!nube) return caja;
   nube.auth.getSession().then(({ data }) => {
     if (data.session) dibujarAmistades(caja);
-    else caja.append(crear('h2', 'Amigos con cuenta'), crear('p', 'Iniciá sesión arriba para agregar amigos con cuenta y ver sus ludotecas.'));
+    else caja.append(crear('h2', 'Amigos con cuenta'), crear('p', 'Iniciá sesión en tu Perfil para agregar amigos con cuenta y ver sus ludotecas.'));
   });
   return caja;
 }
@@ -29,9 +29,7 @@ function seccionAmistades() {
 function guardarCacheAmigos() {
   const nombres = amistades.filter(a => a.estado === 'aceptada').map(a => a.nombre);
   localStorage.setItem('gaia-amigos-cuenta', JSON.stringify(nombres));
-  const recibidas = amistades.filter(a => a.estado === 'pendiente' && !a.enviada).length;
-  const pestana = document.querySelector('[data-pantalla="amigos"]');
-  if (pestana) pestana.textContent = recibidas ? `Amigos (${recibidas})` : 'Amigos';
+  avisarSolicitudes();   // perfil.js
 }
 
 async function dibujarAmistades(caja) {
