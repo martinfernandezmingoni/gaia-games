@@ -25,6 +25,12 @@ El tablero de las partidas compartidas también tiene las suyas. Correlas si cam
 node --test pruebas/tablero.test.js
 ```
 
+Y la sesión, las suyas. Correlas si cambiás `cuenta.js` o `bienvenida.js`, o si actualizás `vendor/supabase.js`:
+
+```
+node --test pruebas/cuenta.test.js
+```
+
 Los `.js` son scripts clásicos, no módulos: comparten variables y funciones globales (`marcas`, `propios`, `historial`, `amigos`, `notas`, `nube`, `$`, `crear`, `leer`, `guardar`…). Por eso **importa el orden de los `<script>` en `index.html`** y no se pueden repetir nombres globales entre archivos.
 
 Al agregar un archivo a la app hay que sumarlo a `ARCHIVOS` en `sw.js` y, si es un script, también a `index.html`.
@@ -40,6 +46,7 @@ En el orden en que se cargan los scripts:
 | `index.html` | Estructura: pestañas, una `<section>` por pantalla, `<main>` para la ludoteca y los scripts |
 | `estilos.css` | Todos los estilos |
 | `app.js` | Base de la app: `leer`/`guardar` (localStorage), `$`, `crear`, juegos precargados (`BASE`), pedidos a BGG, carga de datos en segundo plano, lista de la ludoteca, `VERSION_APP` y registro del service worker |
+| `bienvenida.js` | Pantalla de bienvenida al abrir sin sesión (iniciar sesión, crear cuenta o invitado) y `haySesionGuardada` |
 | `anotador.js` | Pestaña Partida: crear partida, rueda de puntos, rondas, terminar y guardar en el historial |
 | `reglas.js` | Fichas de reglas (`REGLAS`), notas y video por juego, y `mostrarPantalla` (reglas/ficha a pantalla completa) |
 | `ayuda.js` | Hojas de ayuda memoria en imagen (`AYUDAS`, archivos en `ayudas/`) |
@@ -63,6 +70,7 @@ Fuera de los scripts de la página:
 
 - `pruebas/sync.test.js`: pruebas de sincronización y respaldo. No es parte de la app.
 - `pruebas/tablero.test.js`: pruebas del tablero de partidas compartidas. Tampoco es parte de la app.
+- `pruebas/cuenta.test.js`: pruebas de la sesión, con la librería real de Supabase y un servidor simulado. Tampoco es parte de la app.
 - `supabase/estructura.sql`: copia comentada de la base (tablas, funciones, permisos y ajustes del panel). Cambiarla no cambia Supabase: hay que ejecutarla en el SQL Editor.
 - `supabase/exportar-esquema.sql`: consulta de solo lectura que muestra cómo está la base de verdad. Sirve para comparar; su resultado no se guarda.
 
@@ -138,6 +146,9 @@ Dentro de `sync.js` se escribe con `localStorage.setItem` y no con `guardar()`, 
 
 ### Cuentas
 
+- Al abrir sin sesión guardada aparece la bienvenida. Con sesión se entra directo. Quien entra como invitado la vuelve a ver la próxima vez que abra la app, pero no si se recarga (`gaia-invitado`, en `sessionStorage`).
+- La sesión la guarda y la renueva `supabase.js` en localStorage (`sb-…-auth-token`). Sin internet y con la sesión vencida, `getSession()` responde que no hay ninguna: para saber si la persona ya inició sesión, usá `haySesionGuardada()`.
+- La app nunca guarda contraseñas. Para que el navegador ofrezca hacerlo, los campos de `vistaEntrar` necesitan sus `name` y `autocomplete`, y el formulario tiene que desaparecer al entrar.
 - Si alguien entra con otra cuenta en un celular con datos ajenos, `entrarSeguro` pide permiso antes de reemplazarlos.
 - Al cerrar sesión se intenta sincronizar y después se borran los datos locales (`CLAVES_LOCALES`).
 

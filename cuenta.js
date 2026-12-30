@@ -3,6 +3,9 @@ const SUPABASE_URL = 'https://yvwvvpbonohweuceosfx.supabase.co';
 const SUPABASE_CLAVE = 'sb_publishable_mTVShYhWtY0i3rJCPtl2ww_6fUqbxHH';
 const nube = window.supabase?.createClient(SUPABASE_URL, SUPABASE_CLAVE) ?? null;
 
+// La sesión queda guardada en el celu y se renueva sola. Si el servidor la dio de baja, se vuelve a la bienvenida
+if (nube && haySesionGuardada()) nube.auth.getSession().then(() => { if (!haySesionGuardada()) mostrarBienvenida(); });
+
 let modoCuenta = 'entrar';   // 'entrar' o 'crear'
 
 function traducirError(mensaje) {
@@ -26,7 +29,9 @@ function seccionCuenta() {
   const cuerpo = crear('div');
   caja.append(cuerpo);
   nube.auth.getSession().then(({ data }) => {
-    data.session ? vistaConectado(cuerpo, data.session.user) : vistaEntrar(cuerpo);
+    if (data.session) vistaConectado(cuerpo, data.session.user);
+    else if (haySesionGuardada()) cuerpo.append(crear('p', 'Tu sesión sigue iniciada, pero no hay conexión con internet para usarla. Tus datos se guardan en este celu y se sincronizan cuando vuelva.', 'aviso'));
+    else vistaEntrar(cuerpo);
   });
   return caja;
 }
@@ -46,21 +51,28 @@ async function vistaConectado(cuerpo, usuario) {
     crear('button', 'Cerrar sesión', 'ancho', cerrarSesionSegura));
 }
 
-function vistaEntrar(cuerpo) {
+// alEntrar: qué hacer cuando ya inició sesión. "previo" conserva el correo y un aviso al cambiar de formulario.
+// Los name y autocomplete, y que la contraseña viaje en un campo "password", son lo que
+// necesita el navegador para ofrecer guardarla y completarla. La app no la guarda.
+function vistaEntrar(cuerpo, alEntrar = dibujarAmigos, previo = {}) {
   const crearCuenta = modoCuenta === 'crear';
   const form = crear('form', '', 'columna');
-  const campo = (tipo, texto, auto) => {
+  form.method = 'post';   // si fallara el script, que la contraseña nunca termine en la dirección
+  const campo = (tipo, name, texto, auto) => {
     const i = crear('input');
-    i.type = tipo; i.placeholder = texto; i.autocomplete = auto; i.required = true;
+    i.name = name; i.type = tipo; i.placeholder = texto; i.autocomplete = auto; i.required = true;
     i.setAttribute('aria-label', texto);
     if (tipo !== 'text') { i.autocapitalize = 'none'; i.spellcheck = false; }
     return i;
   };
-  const nombre = campo('text', 'Tu nombre', 'nickname');
+  const nombre = campo('text', 'nombre', 'Tu nombre', 'nickname');
   nombre.value = yo;
-  const correo = campo('email', 'Correo', 'email');
-  const clave = campo('password', 'Contraseña (mínimo 6 caracteres)', crearCuenta ? 'new-password' : 'current-password');
-  const aviso = crear('p', '', 'aviso');
+  const correo = campo('email', 'email', 'Correo', 'username');
+  correo.value = previo.correo ?? '';
+  const clave = campo('password', 'password', crearCuenta ? 'Contraseña (mínimo 6 caracteres)' : 'Contraseña', crearCuenta ? 'new-password' : 'current-password');
+  if (crearCuenta) clave.minLength = 6;
+  const aviso = crear('p', previo.aviso ?? '', 'aviso');
+  aviso.setAttribute('role', 'status');
   const enviar = crear('button', crearCuenta ? 'Crear cuenta' : 'Iniciar sesión', 'activo');
 
   if (crearCuenta) form.append(nombre);
@@ -76,6 +88,8 @@ function vistaEntrar(cuerpo) {
   form.onsubmit = async e => {
     e.preventDefault();
     enviar.disabled = true;
+    chk.checked = false;
+    clave.type = 'password';   // si quedó visible, el navegador no ofrece guardarla
     aviso.textContent = 'Conectando…';
     try {
       const { data, error } = crearCuenta
@@ -83,12 +97,20 @@ function vistaEntrar(cuerpo) {
         : await nube.auth.signInWithPassword({ email: correo.value.trim(), password: clave.value });
       if (error) throw error;
       if (crearCuenta && !data.session) {
-        aviso.textContent = 'Cuenta creada. Revisá tu correo para confirmarla y después iniciá sesión.';
+        modoCuenta = 'entrar';
+        vistaEntrar(cuerpo, alEntrar, { correo: correo.value, aviso: 'Cuenta creada. Revisá tu correo para confirmarla y después iniciá sesión.' });
+        return;
+      }
+      if (!await entrarSeguro(data.user)) {
+        if (haySesionGuardada()) return;   // aceptó reemplazar los datos: la app se está recargando
+        aviso.textContent = 'No se inició la sesión. Este celu conserva los datos de la otra cuenta.';
         enviar.disabled = false;
         return;
       }
-      if (await entrarSeguro(data.user)) await sincronizar();
-      dibujarAmigos();
+      sessionStorage.removeItem('gaia-invitado');
+      navigator.storage?.persist?.().catch(() => {});   // pide al navegador que no borre lo guardado si falta espacio
+      await sincronizar();
+      alEntrar();
     } catch (err) {
       aviso.textContent = traducirError(err.message);
       enviar.disabled = false;
@@ -100,7 +122,7 @@ function vistaEntrar(cuerpo) {
     form,
     crear('button', crearCuenta ? 'Ya tengo cuenta' : 'No tengo cuenta: crear una', 'chico', () => {
       modoCuenta = crearCuenta ? 'entrar' : 'crear';
-      vistaEntrar(cuerpo);
+      vistaEntrar(cuerpo, alEntrar, { correo: correo.value });
     }),
   );
 }

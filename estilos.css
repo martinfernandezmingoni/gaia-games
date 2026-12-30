@@ -110,3 +110,7 @@ textarea{font:inherit;width:100%;background:#2a231e;color:inherit;border:2px sol
 .movimiento small{flex:1;text-align:right}
 .movimiento .chico{margin:0}
 button:disabled{opacity:.5;cursor:default}
+#bienvenida{max-width:560px;margin:0 auto}
+#bienvenida h2{font:400 1.8rem 'Pirata One',serif;color:#f0a53a;margin:8px 0}
+#bienvenida p{line-height:1.45;margin-bottom:8px}
+body.en-bienvenida>:not(header):not(#bienvenida){display:none!important}

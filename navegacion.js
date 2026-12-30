@@ -38,6 +38,7 @@ function irAReglas(juego) { empujar('reglas'); abrirReglas(juego); }
 window.addEventListener('popstate', e => {
   if (typeof capa !== 'undefined' && !capa.hidden) { cerrarAyudaBajo(); return; }   // se cerró la hoja de ayuda
   const s = e.state ?? INICIO;
+  if (enBienvenida()) opcionesBienvenida();   // del formulario se vuelve a las opciones
   if (s.t === 'tab') { mostrarPantalla(null); mostrarTab(s.p); }
   else if (s.t === 'ficha' && fichaActual) abrirFicha(fichaActual.juego, fichaActual.externo);
   else if (s.t === 'ludoteca') irInicio();
