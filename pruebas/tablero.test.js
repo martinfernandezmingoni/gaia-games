@@ -14,7 +14,7 @@ function nubeSimulada() {
     partidas_compartidas: [{ id: 'p1', anfitrion: 'u9', estado: 'en_curso', ronda: 2, gana: 'mas', limite: null }],
     participantes: [{ partida: 'p1', user_id: 'u1', nombre: 'Ana' }, { partida: 'p1', user_id: null, nombre: 'Leo' }],
     puntos: [],
-    alInsertar: null, alLeerPuntos: null, sinRed: false, canales: [],
+    alInsertar: null, alBorrar: null, alLlamar: null, alLeerPuntos: null, sinRed: false, canales: [],
   };
   n.auth = { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) };
   n.realtime = { setAuth: async () => {} };
@@ -32,6 +32,14 @@ function nubeSimulada() {
   n.from = tabla => {
     let desde = 0, hasta = 999;   // Supabase corta en 1000 filas
     const consulta = {
+      // Como en Supabase: si no hay permiso no da error, devuelve cero filas
+      delete: () => ({ eq: (_, id) => ({ select: async () => {
+        const r = await n.alBorrar?.(id);
+        if (r) return r;
+        const habia = n.puntos.some(f => f.id === id);
+        n.puntos = n.puntos.filter(f => f.id !== id);
+        return { data: habia ? [{ id }] : [], error: null };
+      } }) }),
       select: () => consulta, eq: () => consulta, order: () => consulta,
       range: (a, b) => { desde = a; hasta = b; return consulta; },
       then: (bien, mal) => (async () => {
@@ -56,16 +64,20 @@ async function abrir(nube) {
   const ctx = vm.createContext({
     nube, crypto: globalThis.crypto, console,
     errorCompartida: e => e.message,
+    rpc: async (funcion, args) => nube.alLlamar(funcion, args),
     document: { addEventListener() {} }, window: { addEventListener() {} },
   });
   vm.runInContext(fs.readFileSync(path.join(APP, 'tablero.js'), 'utf8'), ctx);
-  const t = { id: 'p1', anfitrionNombre: 'Marta', puntos: [], jugadores: [], cuentas: [], elegido: 0, ronda: 1, estado: null, borrados: new Set(), lectura: Promise.resolve(), proxima: null };
+  const t = { id: 'p1', anfitrionNombre: 'Marta', puntos: [], jugadores: [], cuentas: [], elegido: 0, ronda: 1, estado: null, borrados: new Set(), deshaciendo: new Set(), lectura: Promise.resolve(), proxima: null };
   const avisos = [];
   const app = {
     t, avisos,
     leer: () => ctx.leerTablero(t),
     aplicar: (tipo, tabla, fila) => ctx.aplicarCambio(t, { tipo, tabla, fila }),
     escuchar: f => ctx.escucharTablero('p1', f),
+    puede: x => ctx.puedeDeshacer(t, x),
+    deshacer: x => ctx.deshacerPunto(t, x, () => {}, a => avisos.push(a)),
+    accion: f => ctx.accionAnfitrion(t, f),
     quien: uid => ctx.quienCargo(t, uid),
     // Carga un punto y espera a que se resuelva (la primera vez dibuja al instante; la segunda, al confirmar)
     cargar: n => {
@@ -241,4 +253,89 @@ test('tiempo real: escucha con filtro y al cerrar no avisa más', async () => {
   app.escuchar({ cambio() {}, conectado() {}, desconectado() {} })();
   await new Promise(setImmediate);
   assert.equal(nube.canales.length, 1);
+});
+
+test('deshacer: cada uno los suyos, el anfitrión todos, y nada si terminó', async () => {
+  const app = await abrir(nubeSimulada());   // soy u1; el anfitrión es u9
+  assert.equal(app.puede({ por: 'u1' }), true);
+  assert.equal(app.puede({ por: 'u2' }), false);
+  assert.equal(app.puede({ por: 'u1', pendiente: true }), false);
+  app.t.anfitrion = 'u1';
+  assert.equal(app.puede({ por: 'u2' }), true);
+  assert.equal(app.puede({ por: null }), true);
+  app.t.estado = 'terminada';
+  assert.equal(app.puede({ por: 'u1' }), false);
+});
+
+test('deshacer borra el punto y no vuelve', async () => {
+  const nube = nubeSimulada();
+  nube.agregar(fila('a', 4));
+  nube.agregar(fila('b', 6));
+  const app = await abrir(nube);
+  await app.deshacer(app.t.puntos[0]);
+  assert.deepEqual(valores(app), [6]);
+  assert.deepEqual(nube.puntos.map(f => f.id), ['b']);
+  assert.equal(app.t.deshaciendo.size, 0);
+});
+
+test('deshacer: si no se pudo, el punto queda y se avisa', async () => {
+  for (const [respuesta, texto] of [
+    [() => ({ data: [], error: null }), /Solo puede hacerlo/],
+    [n => { n.sinRed = true; return { data: null, error: SIN_RED }; }, /No pudimos confirmar si se deshizo \+4 a Leo/],
+    [n => { n.partidas_compartidas[0].estado = 'terminada'; return { data: [], error: null }; }, /ya terminó/],
+  ]) {
+    const nube = nubeSimulada();
+    nube.agregar(fila('a', 4));
+    const app = await abrir(nube);
+    nube.alBorrar = () => respuesta(nube);
+    await app.deshacer(app.t.puntos[0]);
+    assert.deepEqual(valores(app), [4]);
+    assert.match(app.avisos.at(-1), texto);
+  }
+});
+
+test('deshacer: si se cortó la respuesta pero se borró, no avisa error', async () => {
+  const nube = nubeSimulada();
+  nube.agregar(fila('a', 4));
+  const app = await abrir(nube);
+  nube.alBorrar = () => { nube.puntos = []; return { data: null, error: SIN_RED }; };
+  await app.deshacer(app.t.puntos[0]);
+  assert.deepEqual(valores(app), []);
+  assert.equal(app.avisos.at(-1), '');
+});
+
+test('anfitrión: pasar de ronda, terminar y cancelar', async () => {
+  const nube = nubeSimulada();
+  const app = await abrir(nube);
+  const llamadas = [];
+  nube.alLlamar = (f, args) => { llamadas.push([f, args.p_partida]); return f === 'avanzar_ronda' ? 3 : null; };
+  assert.equal(await app.accion('avanzar_ronda'), '');
+  assert.equal(app.t.ronda, 3);
+  assert.equal(await app.accion('terminar_partida'), '');
+  assert.equal(app.t.estado, 'terminada');
+  const otra = await abrir(nube);
+  assert.equal(await otra.accion('cancelar_partida'), '');
+  assert.equal(otra.t.estado, 'cancelada');
+  assert.deepEqual(llamadas, [['avanzar_ronda', 'p1'], ['terminar_partida', 'p1'], ['cancelar_partida', 'p1']]);
+});
+
+test('anfitrión: si se corta la respuesta, mira si se hizo antes de avisar', async () => {
+  const hechas = {
+    avanzar_ronda: n => { n.partidas_compartidas[0].ronda = 3; },
+    terminar_partida: n => { n.partidas_compartidas[0].estado = 'terminada'; },
+    cancelar_partida: n => { n.partidas_compartidas = []; },
+  };
+  for (const [funcion, hacer] of Object.entries(hechas)) {
+    const nube = nubeSimulada();
+    const app = await abrir(nube);
+    nube.alLlamar = () => { throw SIN_RED; };
+    assert.match(await app.accion(funcion), /fetch/);   // no se hizo
+    nube.alLlamar = () => { hacer(nube); throw SIN_RED; };
+    assert.equal(await app.accion(funcion), '');        // se hizo igual
+    const sinRed = nubeSimulada();
+    const otra = await abrir(sinRed);
+    sinRed.alLlamar = () => { sinRed.sinRed = true; throw SIN_RED; };
+    assert.match(await otra.accion(funcion), /No pudimos confirmar/);
+    assert.equal(otra.t.estado, 'en_curso');
+  }
 });

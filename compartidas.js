@@ -19,6 +19,7 @@ function errorCompartida(e) {
   if (!navigator.onLine || /fetch|network|load failed/i.test(m)) return 'No hay conexión con internet. Las partidas compartidas la necesitan.';
   if (m.includes('no_es_amigo')) return 'Alguno de los elegidos ya no es tu amigo. Volvé a entrar para actualizar la lista.';
   if (m.includes('sin_sesion')) return 'Tu sesión se cerró. Iniciá sesión de nuevo en la pestaña Amigos.';
+  if (m.includes('no_permitido')) return 'No se pudo: la partida ya terminó, llegó al máximo de 200 rondas o no sos el anfitrión.';
   return 'No se pudo completar: ' + m;
 }
 

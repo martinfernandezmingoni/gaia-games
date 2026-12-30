@@ -1,4 +1,4 @@
-// Tablero de una partida compartida: totales, carga de puntos y quién cargó cada uno.
+// Tablero de una partida compartida: totales, carga de puntos, quién cargó cada uno, deshacer y botones del anfitrión.
 // Los puntos se guardan con la misma forma que en el anotador ({ j, r, n }), así sirven total(), ganadores() y tablaRondas().
 const MAX_PUNTO = 100000;       // el mismo límite que controla la base
 const FILAS_POR_PEDIDO = 1000;  // Supabase devuelve como mucho 1000 filas por vez
@@ -13,6 +13,7 @@ function abrirTablero(p) {
     jugadores: [], cuentas: [],   // nombre y cuenta (null = invitado) de cada jugador, en orden
     puntos: [],                   // { id, j, r, n, por, creado, pendiente }
     borrados: new Set(),          // id de puntos deshechos: no vuelven aunque llegue una lectura vieja
+    deshaciendo: new Set(),       // id de puntos que se están deshaciendo
     elegido: 0, lectura: Promise.resolve(), proxima: null,
   };
   let falloLectura = false, vivo = false, conexion = null;
@@ -20,7 +21,10 @@ function abrirTablero(p) {
   const aviso = crear('p', 'Cargando la partida…', 'aviso');
   aviso.setAttribute('role', 'status');
   const marcador = crear('div'), detalle = crear('div'), movimientos = crear('div');
-  const controles = controlesPuntos(n => cargarPunto(t, n, pintar, texto => { aviso.textContent = texto; }));
+  const avisar = texto => { aviso.textContent = texto; };
+  const controles = controlesPuntos(n => cargarPunto(t, n, pintar, avisar));
+  const deAnfitrion = botonesAnfitrion();
+  deAnfitrion.hidden = true;
   controles.hidden = true;
   const actualizar = crear('button', 'Actualizar', 'ancho', async () => {
     actualizar.disabled = true;
@@ -30,14 +34,61 @@ function abrirTablero(p) {
   });
   const enVivo = crear('p', '', 'en-vivo');
   caja.className = 'tablero';
-  caja.append(enVivo, marcador, controles, aviso, actualizar, detalle, movimientos);
+  caja.append(enVivo, marcador, controles, aviso, deAnfitrion, actualizar, detalle, movimientos);
 
   // La rueda y el campo no se vuelven a dibujar: así no se pierde lo que se está por cargar
   function pintar() {
     controles.hidden = t.estado !== 'en_curso';
+    deAnfitrion.hidden = t.estado !== 'en_curso' || !soyAnfitrion(t);
     pintarMarcador(t, marcador, pintar);
     pintarDetalle(t, detalle);
-    pintarMovimientos(t, movimientos);
+    pintarMovimientos(t, movimientos, x => {
+      // Se pregunta porque la lista se mueve sola cuando cargan los demás, y es fácil tocar otro
+      if (confirm(`¿Deshacer ${textoPunto(t, x)}?`)) deshacerPunto(t, x, pintar, avisar);
+    });
+  }
+
+  // Solo se muestran al anfitrión; la base también lo controla
+  function botonesAnfitrion() {
+    const zona = crear('div');
+    // Mientras una acción está en camino se apagan todos, para no pasar dos rondas con un doble toque
+    const ocupado = async tarea => {
+      const botones = [...zona.children];
+      botones.forEach(b => { b.disabled = true; });
+      try { await tarea(); } finally { botones.forEach(b => { b.disabled = false; }); }
+    };
+    const hacerAccion = async (funcion, texto) => {
+      const antes = { ...t };
+      avisar(texto);
+      const falla = await accionAnfitrion(t, funcion);
+      avisar(falla);
+      if (!falla) contarNovedades(antes);
+      pintar();
+      return !falla;
+    };
+    zona.append(
+      crear('button', 'Siguiente ronda', 'ancho', () => ocupado(async () => {
+        if (await hacerAccion('avanzar_ronda', 'Pasando de ronda…')) { t.elegido = 0; pintar(); }
+      })),
+      crear('button', 'Terminar partida', 'ancho activo', () => ocupado(async () => {
+        // Se lee antes de preguntar, para mostrar el resultado con todos los puntos
+        avisar('Revisando los puntos…');
+        const error = await leerTablero(t);
+        avisar(error ? errorTablero(error) : '');
+        pintar();
+        if (error || t.estado !== 'en_curso' || tableroAbierto !== este) return;
+        if (t.puntos.some(x => x.pendiente)) { avisar('Todavía se está guardando un punto. Probá de nuevo en un momento.'); return; }
+        const primeros = ganadores(t);
+        const quienes = primeros.map(i => t.jugadores[i]).join(' y ');
+        if (confirm(`${primeros.length > 1 ? 'Empatan' : 'Gana'} ${quienes} con ${total(t, primeros[0])}. ¿Terminar la partida? Después no se pueden cambiar los puntos.`)) {
+          await hacerAccion('terminar_partida', 'Terminando la partida…');
+        }
+      })),
+      crear('button', 'Cancelar partida', 'ancho', () => ocupado(async () => {
+        if (!confirm('¿Cancelar esta partida? Se borra para todos, con sus puntos, y no se puede recuperar.')) return;
+        if (await hacerAccion('cancelar_partida', 'Cancelando la partida…') && tableroAbierto === este) volver();
+      })));
+    return zona;
   }
 
   // Las lecturas automáticas no muestran errores pasajeros: para eso está el cartel "en vivo"
@@ -84,7 +135,7 @@ function abrirTablero(p) {
     enVivo.textContent = si ? '● En vivo' : '○ Conectando… Mientras tanto, tocá Actualizar para ver lo que cargan los demás.';
   }
 
-  tableroAbierto = {
+  const este = tableroAbierto = {
     alVolver: () => { if (!vivo) conectar(); releer(); },
     cerrar: () => conexion?.(),
   };
@@ -226,6 +277,59 @@ function cargarPunto(t, n, pintar, avisar) {
   confirmarPunto(t, punto, avisar).then(pintar);
 }
 
+const soyAnfitrion = t => !!t.yo && t.yo === t.anfitrion;
+function puedeDeshacer(t, x) {
+  return t.estado === 'en_curso' && !x.pendiente && !!t.yo && (x.por === t.yo || soyAnfitrion(t));
+}
+
+async function deshacerPunto(t, x, pintar, avisar) {
+  if (t.deshaciendo.has(x.id)) return;
+  t.deshaciendo.add(x.id);
+  avisar('');
+  pintar();
+  let falla = null, borrado = false;
+  try {
+    // Si no hay permiso, la base no da error: simplemente no borra nada
+    const { data, error } = await nube.from('puntos').delete().eq('id', x.id).select('id');
+    falla = error;
+    borrado = !error && data.length > 0;
+  } catch (e) { falla = e; }
+
+  if (borrado) aplicarCambio(t, { tabla: 'puntos', tipo: 'DELETE', fila: x });
+  else {
+    const error = await leerTablero(t);
+    const texto = textoPunto(t, x);
+    // Si ya no está, se deshizo igual: se cortó la respuesta o lo deshizo otro
+    if (!t.puntos.some(y => y.id === x.id)) { /* nada que avisar */ }
+    else if (error?.message === 'no_existe') avisar(errorTablero(error));
+    else if (error) avisar(`No pudimos confirmar si se deshizo ${texto}. Cuando tengas internet, tocá Actualizar.`);
+    else if (t.estado !== 'en_curso') avisar(`La partida ya terminó: no se deshizo ${texto}.`);
+    else avisar(`No se deshizo ${texto}. ${falla ? errorTablero(falla) : 'Solo puede hacerlo quien lo cargó o el anfitrión.'}`);
+  }
+  t.deshaciendo.delete(x.id);
+  pintar();
+}
+
+// funcion: 'avanzar_ronda', 'terminar_partida' o 'cancelar_partida'. Devuelve '' si se hizo, o qué pasó
+async function accionAnfitrion(t, funcion) {
+  const rondaAntes = t.ronda;
+  let falla;
+  try {
+    const r = await rpc(funcion, { p_partida: t.id });
+    if (funcion === 'avanzar_ronda') avanzarPartida(t, { ronda: r, estado: t.estado });
+    else t.estado = funcion === 'terminar_partida' ? 'terminada' : 'cancelada';
+    return '';
+  } catch (e) { falla = e; }
+
+  // Si se cortó internet justo al responder, pudo haberse hecho igual
+  const error = await leerTablero(t);
+  const hecho = { avanzar_ronda: t.ronda > rondaAntes, terminar_partida: t.estado === 'terminada', cancelar_partida: t.estado === 'cancelada' };
+  if (hecho[funcion]) return '';
+  if (error?.message === 'no_existe') return errorTablero(error);
+  if (error) return 'No pudimos confirmar el cambio. Cuando tengas internet, tocá Actualizar y fijate si se hizo antes de repetirlo.';
+  return errorTablero(falla);
+}
+
 async function confirmarPunto(t, punto, avisar) {
   let falla;
   try {
@@ -235,7 +339,7 @@ async function confirmarPunto(t, punto, avisar) {
   if (!falla || !punto.pendiente) { punto.pendiente = false; return; }   // o ya lo confirmó el tiempo real
 
   t.puntos = t.puntos.filter(x => x.id !== punto.id);
-  const texto = `${conSigno(punto.n)} a ${t.jugadores[punto.j]}`;
+  const texto = textoPunto(t, punto);
   const error = await leerTablero(t);
   // Si se cortó internet justo al responder, el punto pudo haber llegado igual
   if (!error && t.puntos.some(x => x.id === punto.id)) return;
@@ -247,6 +351,7 @@ async function confirmarPunto(t, punto, avisar) {
 
 // ---- Dibujar ----
 const conSigno = n => n > 0 ? `+${n}` : String(n);
+const textoPunto = (t, x) => `${conSigno(x.n)} a ${t.jugadores[x.j]}`;
 
 function quienCargo(t, uid) {
   if (!uid) return 'alguien que ya no tiene cuenta';
@@ -289,14 +394,35 @@ function pintarDetalle(t, zona) {
   zona.replaceChildren(d);
 }
 
-function pintarMovimientos(t, zona) {
-  zona.replaceChildren(crear('h3', 'Quién cargó cada punto'));
-  if (!t.puntos.length) zona.append(crear('p', 'Todavía no hay puntos cargados.'));
-  [...t.puntos].reverse().forEach(x => {
+// Desplegable cerrado: las filas se arman solo mientras está abierto
+function pintarMovimientos(t, zona, alDeshacer) {
+  let d = zona.querySelector('details');
+  if (!d) {
+    d = crear('details', '', 'tarjeta-partida');
+    d.append(crear('summary'), crear('div'));
+    zona.replaceChildren(d);
+  }
+  const [resumen, lista] = d.children;
+  resumen.textContent = `Quién cargó cada punto (${t.puntos.length})`;
+  const llenar = () => lista.replaceChildren(...(d.open ? filasMovimientos(t, alDeshacer) : []));
+  d.ontoggle = llenar;
+  llenar();
+}
+
+function filasMovimientos(t, alDeshacer) {
+  if (!t.puntos.length) return [crear('p', 'Todavía no hay puntos cargados.')];
+  return [...t.puntos].reverse().map(x => {
     const hora = new Date(x.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
     const linea = crear('p', '', 'movimiento' + (x.pendiente ? ' pendiente' : ''));
-    linea.append(crear('strong', `${conSigno(x.n)} a ${t.jugadores[x.j]}`),
+    linea.append(crear('strong', textoPunto(t, x)),
       crear('small', `Ronda ${x.r} · ${x.por && x.por === t.yo ? 'Cargaste vos' : `Cargó ${quienCargo(t, x.por)}`} · ${x.pendiente ? 'Guardando…' : hora}`));
-    zona.append(linea);
+    if (puedeDeshacer(t, x)) {
+      const enCamino = t.deshaciendo.has(x.id);
+      const boton = crear('button', enCamino ? 'Deshaciendo…' : 'Deshacer', 'chico', () => alDeshacer(x));
+      boton.disabled = enCamino;
+      boton.setAttribute('aria-label', `Deshacer ${textoPunto(t, x)}`);
+      linea.append(boton);
+    }
+    return linea;
   });
 }
